@@ -8,7 +8,11 @@ uygulamanin yonettigi hosts blogu ile asmayi amaclar. VPN degildir.
    - Normal kullanim icin bunu calistirin.
    - Ilk kullanimda 12 stratejiyi Discord API, updater ve CDN uzerinde test eder.
    - Sonraki kullanimlarda kayitli stratejiyi tekrar dogrulayarak baslatir.
-   - Pencereyi Discord'u kullandiginiz surece acik birakin.
+   - Kucult dugmesi terminali sistem tepsisine gizler; bypass calismaya devam eder.
+   - Tepsi simgesine sag tiklayin: Terminali aç / Terminali kapat.
+   - Simgeye cift tiklamak terminali yeniden acar.
+   - Terminali kapat secenegi GoodbyeDPI temizligini yapar ve terminali kapatir.
+   - Simge gorunmuyorsa saatin yanindaki gizli simgeler okunu kontrol edin.
 
 2) discord_recalibrate.cmd
    - Baglanti bozuldugunda veya ISS/ag kosullari degistiginde calistirin.

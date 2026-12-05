@@ -222,6 +222,8 @@ Assert-True ($uninstallText -notmatch "rmdir /s /q") "Eski genis kapsamli CMD ka
 
 $uninstallSource = Get-Content -LiteralPath $uninstallPath -Raw
 $mainSource = Get-Content -LiteralPath $mainPath -Raw
+$domainSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot "discord_domains.txt")
+Assert-True ($domainSource -contains "updates.discord.com") "The updater domain is missing from the GoodbyeDPI blacklist."
 Assert-True ($mainSource -notmatch '\$env:(TEMP|TMP)') "The main launcher still depends directly on TEMP or TMP."
 Assert-True ($uninstallSource -notmatch '\$env:(TEMP|TMP)') "The uninstaller still depends directly on TEMP or TMP."
 Assert-True ($uninstallSource -match 'Get-WritableRuntimeDirectory') "The uninstaller does not use the safe runtime-directory resolver."
@@ -239,17 +241,25 @@ Assert-True ((Get-Median @(10, 20, 30, 40)) -eq 25) "Cift sayili medyan hesabi y
 
 # Kalibrasyon her hedefte 2/3 cogunluk ve birlesik medyan kullanmali.
 $testEndpoints = @(
-    @{ Name = "API"; Uri = "test://api" },
-    @{ Name = "Updater"; Uri = "test://updater" },
-    @{ Name = "CDN"; Uri = "test://cdn" }
+    @{ Name = "API"; Uri = "test://api"; Required = $true },
+    @{ Name = "Gateway"; Uri = "test://gateway"; Required = $true },
+    @{ Name = "CDN"; Uri = "test://cdn"; Required = $true },
+    @{ Name = "Updater"; Uri = "test://updater"; Required = $false }
 )
 $script:failedEndpoint = $null
+$script:failFirstEndpoint = $null
+$script:attemptsByUri = @{}
 $script:probeNumber = 0
 function Invoke-EndpointProbe {
     param([string]$Uri)
     $script:probeNumber++
+    if (-not $script:attemptsByUri.ContainsKey($Uri)) { $script:attemptsByUri[$Uri] = 0 }
+    $script:attemptsByUri[$Uri]++
     if ($Uri -eq $script:failedEndpoint) {
         return [pscustomobject]@{ Success = $false; TimeMs = -1; Detail = "mock failure" }
+    }
+    if ($Uri -eq $script:failFirstEndpoint -and $script:attemptsByUri[$Uri] -eq 1) {
+        return [pscustomobject]@{ Success = $false; TimeMs = -1; Detail = "transient failure" }
     }
     return [pscustomobject]@{ Success = $true; TimeMs = [long](10 + $script:probeNumber); Detail = 200 }
 }
@@ -258,12 +268,24 @@ function Get-MachineBinding { return "test-binding" }
 
 $healthyMeasurement = Measure-DiscordConnectivity -Attempts 3
 Assert-True $healthyMeasurement.Success "Tum endpointler basariliyken kalibrasyon basarisiz sayildi."
-Assert-True ($healthyMeasurement.SuccessCount -eq 9) "Kalibrasyon basari sayisini yanlis hesapladi."
+Assert-True ($healthyMeasurement.SuccessCount -eq 12) "Kalibrasyon basari sayisini yanlis hesapladi."
 
 $script:failedEndpoint = "test://updater"
 $script:probeNumber = 0
+$optionalFailureMeasurement = Measure-DiscordConnectivity -Attempts 3
+Assert-True $optionalFailureMeasurement.Success "An optional updater failure rejected an otherwise healthy strategy."
+
+$script:failedEndpoint = "test://api"
+$script:probeNumber = 0
 $failedMeasurement = Measure-DiscordConnectivity -Attempts 3
-Assert-True (-not $failedMeasurement.Success) "Tamamen basarisiz updater testi kabul edildi."
+Assert-True (-not $failedMeasurement.Success) "A failed required API endpoint was accepted."
+
+$script:failedEndpoint = $null
+$script:failFirstEndpoint = "test://api"
+$script:attemptsByUri = @{}
+$script:probeNumber = 0
+$transientMeasurement = Measure-DiscordConnectivity -Attempts 2 -RequiredSuccesses 1
+Assert-True $transientMeasurement.Success "A single transient screening failure rejected a healthy strategy."
 
 # Iki asamali kalibrasyon tum stratejileri bir kez, yalnizca en iyi ucu iki tur dogrulamali.
 $calibrationFile = Join-Path $PSScriptRoot ("discord-calibration-test-{0}.json" -f [guid]::NewGuid().ToString("N"))
@@ -284,12 +306,12 @@ function Start-GoodbyeDPI {
     return [pscustomobject]@{ Id = 1 }
 }
 function Measure-DiscordConnectivity {
-    param([int]$Attempts, [switch]$WriteDetails)
+    param([int]$Attempts, [int]$RequiredSuccesses, [switch]$WriteDetails)
     $script:calibrationMeasurements++
     $base = @{ a1 = 40; a2 = 20; a3 = 30; a4 = 50 }[$script:activeStrategy]
-    if ($Attempts -eq 2 -and $script:activeStrategy -eq "a3") { $base = 15 }
+    if ($Attempts -eq 3 -and $script:activeStrategy -eq "a3") { $base = 15 }
     return [pscustomobject]@{
-        Success = $true; SuccessCount = 3 * $Attempts; AttemptCount = 3 * $Attempts
+        Success = $true; SuccessCount = 4 * $Attempts; AttemptCount = 4 * $Attempts
         MedianMs = $base; JitterMs = 2; Endpoints = @()
     }
 }

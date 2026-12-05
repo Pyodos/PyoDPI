@@ -14,15 +14,10 @@ IF %ERRORLEVEL% NEQ 0 (
     exit /b 0
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\discord_smart.ps1" -ForceRecalibrate
+start "" "%SystemRoot%\System32\conhost.exe" "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -ExecutionPolicy Bypass -File "%~dp0lib\discord_smart.ps1" -ForceRecalibrate
 IF ERRORLEVEL 1 (
-    echo.
-    echo HATA: Discord yeniden kalibrasyonu baslatilamadi.
-    echo Ayrintilar yukarida ve lib\discord_log.txt dosyasinda gorulebilir.
+    echo ERROR: The terminal could not be started.
     pause
     exit /b 1
 )
-
-echo.
-echo Islem tamamlandi. Pencereyi kapatmak icin herhangi bir tusa basin.
-pause >nul
+exit /b 0

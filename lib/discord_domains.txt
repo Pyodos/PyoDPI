@@ -1,4 +1,5 @@
 discord.com
+updates.discord.com
 discordapp.com
 discord.gg
 discord.media

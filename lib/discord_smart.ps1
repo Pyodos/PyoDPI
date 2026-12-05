@@ -1,6 +1,13 @@
 #Requires -RunAsAdministrator
 # Discord Smart Bypass - guvenli, kendi kendini kalibre eden Discord DPI bypass
-param([switch]$ForceRecalibrate)
+param(
+    [switch]$ForceRecalibrate,
+    [switch]$GuiMode,
+    [string]$ExternalStopEventName,
+    [string]$ExternalReadyEventName,
+    [int]$OwnerProcessId = 0,
+    [string]$DataDirectory
+)
 
 $ErrorActionPreference = "Stop"
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -10,6 +17,13 @@ $blacklist = Join-Path $scriptDir "discord_domains.txt"
 $strategyFile = Join-Path $scriptDir "discord_strategy.json"
 $logFile = Join-Path $scriptDir "discord_log.txt"
 $commonFile = Join-Path $scriptDir "discord_common.ps1"
+if ($GuiMode) {
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    if ([string]::IsNullOrWhiteSpace($DataDirectory)) { throw "The GUI data directory is required." }
+    [void][System.IO.Directory]::CreateDirectory($DataDirectory)
+    $strategyFile = Join-Path $DataDirectory "discord_strategy.json"
+    $logFile = Join-Path $DataDirectory "discord_log.txt"
+}
 $script:ownedGoodbyeDpiPid = $null
 $script:utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
@@ -17,6 +31,7 @@ if (-not (Test-Path -LiteralPath $commonFile)) {
     throw "Ortak yardimci dosya bulunamadi: $commonFile"
 }
 . $commonFile
+. (Join-Path $scriptDir "discord_tray_session.ps1")
 
 $runtimeDirectory = Get-WritableRuntimeDirectory -FallbackDirectory (Join-Path $scriptDir "runtime")
 $script:gdpiOutFile = Join-Path $runtimeDirectory "discord-smart-gdpi-$PID.out.txt"
@@ -25,6 +40,7 @@ $fallbackLogFile = Join-Path $runtimeDirectory "discord-smart.log"
 
 function Log {
     param([string]$Message)
+    Assert-TerminalRunning
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     $line = "[$timestamp] $Message"
     Write-Host $line
@@ -191,7 +207,8 @@ function Set-DNS {
         "discordapp.com",
         "discordapp.net",
         "media.discordapp.net",
-        "discord.media"
+        "discord.media",
+        "updates.discord.com"
     )
 
     foreach ($domain in $resolutionDomains) {
@@ -202,8 +219,6 @@ function Set-DNS {
         }
         $addressMap[$domain] = $address
     }
-    $addressMap["updates.discord.com"] = $addressMap["discord.com"]
-
     try {
         Set-DiscordSmartHostsBlock -HostsFile $hostsFile -AddressMap $addressMap
         ipconfig /flushdns | Out-Null
@@ -232,9 +247,10 @@ $strategies = @(
 )
 $fallbackStrategy = $strategies[0]
 $testEndpoints = @(
-    @{ Name = "API";     Uri = "https://discord.com/api/v10/gateway" },
-    @{ Name = "Updater"; Uri = "https://updates.discord.com/" },
-    @{ Name = "CDN";     Uri = "https://cdn.discordapp.com/" }
+    @{ Name = "API";     Uri = "https://discord.com/api/v10/gateway"; Required = $true },
+    @{ Name = "Gateway"; Uri = "https://gateway.discord.gg/?v=10&encoding=json"; Required = $true },
+    @{ Name = "CDN";     Uri = "https://cdn.discordapp.com/"; Required = $true },
+    @{ Name = "Updater"; Uri = "https://updates.discord.com/"; Required = $false }
 )
 
 function Get-Median {
@@ -249,6 +265,7 @@ function Get-Median {
 function Invoke-EndpointProbe {
     param([Parameter(Mandatory = $true)][string]$Uri)
 
+    Assert-TerminalRunning
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $response = $null
     try {
@@ -283,6 +300,7 @@ function Invoke-EndpointProbe {
 function Measure-DiscordConnectivity {
     param(
         [int]$Attempts = 3,
+        [int]$RequiredSuccesses = 0,
         [switch]$WriteDetails
     )
 
@@ -293,6 +311,7 @@ function Measure-DiscordConnectivity {
     $totalAttempts = $testEndpoints.Count * $Attempts
 
     foreach ($endpoint in $testEndpoints) {
+        $isRequired = if ($endpoint.ContainsKey("Required")) { [bool]$endpoint.Required } else { $true }
         $times = New-Object System.Collections.Generic.List[long]
         $failures = New-Object System.Collections.Generic.List[string]
         for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
@@ -307,10 +326,16 @@ function Measure-DiscordConnectivity {
             Start-Sleep -Milliseconds 250
         }
 
-        $requiredSuccesses = [Math]::Max(1, [Math]::Ceiling($Attempts * 2 / 3.0))
-        $passed = $times.Count -ge $requiredSuccesses
+        $minimumSuccesses = if ($RequiredSuccesses -gt 0) {
+            [Math]::Min($Attempts, $RequiredSuccesses)
+        }
+        else {
+            [Math]::Max(1, [Math]::Ceiling($Attempts * 2 / 3.0))
+        }
+        $passed = $times.Count -ge $minimumSuccesses
         $endpointResults += [pscustomobject]@{
             Name = $endpoint.Name
+            Required = $isRequired
             Successes = $times.Count
             Attempts = $Attempts
             Passed = $passed
@@ -324,11 +349,14 @@ function Measure-DiscordConnectivity {
         }
         if ($WriteDetails) {
             $status = if ($passed) { "OK" } else { "BASARISIZ" }
-            Log "  $($endpoint.Name): $($times.Count)/$Attempts, medyan $(Get-Median $times.ToArray())ms, $status"
+            $role = if ($isRequired) { "required" } else { "optional" }
+            $failureSummary = @($failures.ToArray() | Select-Object -Unique) -join ", "
+            if ($failureSummary) { $failureSummary = "; errors: $failureSummary" }
+            Log "  $($endpoint.Name): $($times.Count)/$Attempts, median $(Get-Median $times.ToArray())ms, $status ($role)$failureSummary"
         }
     }
 
-    $passedAll = @($endpointResults | Where-Object { -not $_.Passed }).Count -eq 0
+    $passedAll = @($endpointResults | Where-Object { $_.Required -and -not $_.Passed }).Count -eq 0
     $median = Get-Median $allTimes.ToArray()
     $jitter = if ($endpointJitters.Count -gt 0) { ($endpointJitters | Measure-Object -Maximum).Maximum } else { 0 }
 
@@ -387,7 +415,7 @@ function Get-SavedStrategy {
 
 function Run-Calibration {
     Log "========== HIZLI KALIBRASYON BASLIYOR =========="
-    Log "Asama 1/2: 12 strateji API, updater ve CDN uzerinde birer kez taranacak."
+    Log "Asama 1/2: 12 strateji API, Gateway, CDN ve updater uzerinde ikiser kez taranacak."
     $screeningResults = @()
     $strategyNumber = 0
 
@@ -397,12 +425,12 @@ function Run-Calibration {
         Stop-GoodbyeDPI
         $process = Start-GoodbyeDPI $strategy.Args
         if (-not $process) {
-            $screeningResults += [pscustomobject]@{ Name = $strategy.Name; Args = $strategy.Args; Stage = "screening"; Success = $false; SuccessCount = 0; AttemptCount = 3; MedianMs = -1; JitterMs = -1 }
+            $screeningResults += [pscustomobject]@{ Name = $strategy.Name; Args = $strategy.Args; Stage = "screening"; Success = $false; SuccessCount = 0; AttemptCount = 8; MedianMs = -1; JitterMs = -1 }
             continue
         }
 
         try {
-            $measurement = Measure-DiscordConnectivity -Attempts 1
+            $measurement = Measure-DiscordConnectivity -Attempts 2 -RequiredSuccesses 1 -WriteDetails
         }
         finally {
             Stop-GoodbyeDPI
@@ -423,24 +451,24 @@ function Run-Calibration {
 
     $screeningSuccessful = @($screeningResults | Where-Object { $_.Success } | Sort-Object MedianMs, JitterMs)
     if ($screeningSuccessful.Count -eq 0) {
-        Log "HATA: Hizli taramada API, updater ve CDN hedeflerini gecen strateji bulunamadi."
+        Log "HATA: Hizli taramada gerekli API, Gateway ve CDN hedeflerini gecen strateji bulunamadi."
         return $null
     }
 
     $finalists = @($screeningSuccessful | Select-Object -First 3)
-    Log "Asama 2/2: En iyi $($finalists.Count) aday ikiser ek turla dogrulanacak: $($finalists.Name -join ', ')"
+    Log "Asama 2/2: En iyi $($finalists.Count) aday ucer olcumle dogrulanacak: $($finalists.Name -join ', ')"
     $validationResults = @()
     foreach ($candidate in $finalists) {
         Log "--- Final dogrulama: $($candidate.Name) ---"
         Stop-GoodbyeDPI
         $process = Start-GoodbyeDPI $candidate.Args
         if (-not $process) {
-            $validationResults += [pscustomobject]@{ Name = $candidate.Name; Args = $candidate.Args; Stage = "validation"; Success = $false; SuccessCount = 0; AttemptCount = 6; MedianMs = -1; JitterMs = -1 }
+            $validationResults += [pscustomobject]@{ Name = $candidate.Name; Args = $candidate.Args; Stage = "validation"; Success = $false; SuccessCount = 0; AttemptCount = 12; MedianMs = -1; JitterMs = -1 }
             continue
         }
 
         try {
-            $measurement = Measure-DiscordConnectivity -Attempts 2 -WriteDetails
+            $measurement = Measure-DiscordConnectivity -Attempts 3 -WriteDetails
         }
         finally {
             Stop-GoodbyeDPI
@@ -557,12 +585,12 @@ function Start-ValidatedGoodbyeDPI {
         $process = Start-GoodbyeDPI $candidate.Args
         if (-not $process) { continue }
 
-        $health = Measure-DiscordConnectivity -Attempts 2 -WriteDetails
+        $health = Measure-DiscordConnectivity -Attempts 3 -WriteDetails
         if ($health.Success) {
             Log "Baglanti dogrulandi: $($candidate.Name) ($($health.SuccessCount)/$($health.AttemptCount), medyan $($health.MedianMs)ms)."
             return $process
         }
-        Log "UYARI: $($candidate.Name) tum API/updater/CDN kontrollerini gecemedi."
+        Log "UYARI: $($candidate.Name) gerekli API/Gateway/CDN kontrollerini gecemedi."
     }
     return $null
 }
@@ -573,6 +601,7 @@ try {
     Log ""
     Log "===== Discord Smart Bypass Baslatiliyor ====="
     Assert-SupportedEnvironment
+    Start-TerminalTray
     Assert-RequiredFiles
     Assert-BinaryIntegrity -Architecture $arch -LibraryDirectory $scriptDir
     Log "Runtime directory: $runtimeDirectory"
@@ -588,12 +617,12 @@ try {
     if (-not $strategy) {
         if ($ForceRecalibrate) { Log "Manuel kalibrasyon baslatiliyor..." } else { Log "Ilk veya gecersiz kayit nedeniyle kalibrasyon baslatiliyor..." }
         Write-Host ""
-        Write-Host "  Kalibrasyon 12 stratejiyi API, updater ve CDN uzerinde test edecek." -ForegroundColor Cyan
+        Write-Host "  Kalibrasyon 12 stratejiyi API, Gateway, CDN ve updater uzerinde test edecek." -ForegroundColor Cyan
         Write-Host "  Hizli iki asamali islem genellikle 1-2 dakika surer." -ForegroundColor Cyan
         Write-Host ""
-        if ([Environment]::UserInteractive) {
+        if ([Environment]::UserInteractive -and -not $GuiMode) {
             Write-Host "  Baslamak icin Enter'a basin..." -ForegroundColor White
-            Read-Host | Out-Null
+            Wait-TerminalCalibrationInput
         }
         $strategy = Run-Calibration
         if (-not $strategy) { throw "Kullanilabilir bir DPI stratejisi bulunamadi." }
@@ -605,22 +634,33 @@ try {
     if (-not $dnsReady) { [void](Set-DNS) }
 
     [void](Start-OrReuseDiscord)
+    if ($GuiMode) { [void]$script:trayReady.Set() }
+    Log "Minimize this window to keep running in the system tray. Use the tray menu to reopen or close it."
     Write-Host ""
     Write-Host "  [+] BAGLANTI KURULDU VE DOGRULANDI" -ForegroundColor Green
     Write-Host "  Bu pencereyi acik birakin; Discord kapaninca guvenli temizlik yapilacak." -ForegroundColor Yellow
     Write-Host ""
 
     do {
-        Start-Sleep -Seconds 5
+        for ($wait = 0; $wait -lt 20; $wait++) {
+            Assert-TerminalRunning
+            Start-Sleep -Milliseconds 250
+        }
         $discordProcesses = @(Get-Process -Name "Discord" -ErrorAction SilentlyContinue)
     } while ($discordProcesses.Count -gt 0)
     Log "Discord kapandi; bu pakete ait GoodbyeDPI temizleniyor."
 }
 catch {
+    $script:shutdownStarted = $true
+    if ($script:trayStop -and $script:trayStop.WaitOne(0)) {
+        Log "Terminal shutdown requested; stopping the bypass safely."
+    } else {
     $exitCode = 1
     Log "KRITIK HATA: $($_.Exception.Message)"
+    }
 }
 finally {
+    $script:shutdownStarted = $true
     if (-not $cleanupDone) {
         $cleanupDone = $true
         try {
@@ -633,6 +673,11 @@ finally {
         }
         Remove-FilesSafely -Path @($script:gdpiOutFile, $script:gdpiErrFile) -Logger $script:logger | Out-Null
     }
+    Stop-TerminalTray
 }
 
+if ($exitCode -ne 0 -and [Environment]::UserInteractive -and -not $GuiMode) {
+    Write-Host "Application stopped with an error. Press Enter to close."
+    Read-Host | Out-Null
+}
 exit $exitCode
