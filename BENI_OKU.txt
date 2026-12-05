@@ -1,0 +1,57 @@
+Discord Smart Bypass - Kullanim Kilavuzu
+=========================================
+
+Bu paket Windows'ta Discord erisim sorunlarini GoodbyeDPI, WinDivert ve
+uygulamanin yonettigi hosts blogu ile asmayi amaclar. VPN degildir.
+
+1) discord_smart.cmd
+   - Normal kullanim icin bunu calistirin.
+   - Ilk kullanimda 12 stratejiyi Discord API, updater ve CDN uzerinde test eder.
+   - Sonraki kullanimlarda kayitli stratejiyi tekrar dogrulayarak baslatir.
+   - Pencereyi Discord'u kullandiginiz surece acik birakin.
+
+2) discord_recalibrate.cmd
+   - Baglanti bozuldugunda veya ISS/ag kosullari degistiginde calistirin.
+   - API, updater ve CDN testlerini yeniden yapip en kararli stratejiyi secer.
+
+3) DiscorDPI_Uninstall.cmd
+   - Yalnizca bu paketin dosya yolundan calisan GoodbyeDPI islemini kapatir.
+   - Yalnizca bu paketin isaretli hosts blogunu kaldirir.
+   - Baska GoodbyeDPI/WinDivert kurulumlarina ve kullanici hosts satirlarina
+     dokunmaz.
+   - Pakete ait dosyalari siler; klasorde yabanci dosya varsa klasoru korur.
+
+Guvenlik notlari
+----------------
+- Betikler yonetici izni ister; cunku Windows hosts dosyasi ve WinDivert
+  surucusu yonetici yetkisi gerektirir.
+- Antivirus uyarisinda korumayi tamamen kapatmak yerine once dosya hashlerini
+  lib\bilgi\IKILI_DOSYA_KAYNAKLARI.md ile karsilastirin.
+- Ikili dosyalarin resmi kaynaklari ve SHA-256 degerleri ayni belgede yazilidir.
+- Sorun ayrintilari lib\discord_log.txt dosyasina kaydedilir.
+
+Sistem uyumlulugu
+-----------------
+- Resmi hedef Windows 10 ve Windows 11 x64 sistemlerdir. x86 dosyalari da
+  pakette bulunur. Windows on ARM desteklenmez.
+- Paket farkli bir klasore tasinabilir. Bosluk, nokta ve farkli kullanici
+  adlari iceren yollar desteklenir.
+- Windows TEMP/TMP yolu gecersiz veya yazilamaz durumdaysa uygulama otomatik
+  olarak paket icindeki lib\runtime klasorunu kullanir.
+- Baska bir uygulamaya ait WinDivert servisi bulunursa uygulama onu silmez veya
+  zorla kapatmaz. Cakisan ag/DPI araci kapatilmali veya Windows yeniden
+  baslatilmalidir.
+- Baslangicta gerekli ikili dosyalarin SHA-256 degerleri dogrulanir. Eksik,
+  degistirilmis veya antivirus tarafindan kismen karantinaya alinmis dosyalarla
+  calisma baslatilmaz.
+
+Arkadaslarla paylasma
+---------------------
+- Tum calisma klasorunu elle ZIP yapmayin. Bu klasorde yerel loglar, bu PC'ye
+  ait kalibrasyon ve eski bir ic ice kopya bulunabilir.
+- Temiz dagitim arsivi olusturmak icin proje klasorunde su komutu calistirin:
+
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\prepare_release.ps1
+
+- Paylasilacak dosya release\Discord_Smart_Bypass_Windows.zip dosyasidir.
+- ZIP icindeki SHA256SUMS.txt, paket dosyalarinin butunluk listesidir.

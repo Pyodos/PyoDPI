@@ -1,0 +1,133 @@
+{
+    "schema_version":  3,
+    "machine_binding":  "0b77ddc6f6b5eb97a3ccfbd4e60f9aad913021facdd3c996345c51f8ec75c829",
+    "best_strategy":  "TTL5_Only",
+    "best_args":  "--set-ttl 5",
+    "median_time_ms":  54,
+    "jitter_ms":  15,
+    "success_count":  6,
+    "attempt_count":  6,
+    "calibrated_at":  "2026-09-27T20:50:02.7967772+03:00",
+    "all_results":  [
+                        {
+                            "name":  "Preset5_TTL5",
+                            "args":  "-5 --set-ttl 5",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  69,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "Preset5_TTL3",
+                            "args":  "-5 --set-ttl 3",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  65,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "Preset9_TTL3",
+                            "args":  "-9 --set-ttl 3",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  58,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "TTL3_Only",
+                            "args":  "--set-ttl 3",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  60,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "P9_FragSNI_TTL3",
+                            "args":  "-9 --frag-by-sni --set-ttl 3",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  86,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "P9_FakeGen_TTL3",
+                            "args":  "-9 --fake-gen 25 --fake-resend 3 --set-ttl 3",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  81,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "P9_NativeFrag_TTL3",
+                            "args":  "-9 --native-frag --set-ttl 3",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  60,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "P9_FragSNI_Chk",
+                            "args":  "-9 --frag-by-sni --wrong-chksum",
+                            "success":  false,
+                            "stage":  "screening",
+                            "success_count":  0,
+                            "attempt_count":  3,
+                            "median_time_ms":  -1,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "P5_FragSNI_TTL5",
+                            "args":  "-5 --frag-by-sni --set-ttl 5",
+                            "success":  true,
+                            "stage":  "screening",
+                            "success_count":  3,
+                            "attempt_count":  3,
+                            "median_time_ms":  62,
+                            "jitter_ms":  0
+                        },
+                        {
+                            "name":  "Preset5_NoTTL",
+                            "args":  "-5",
+                            "success":  true,
+                            "stage":  "validation",
+                            "success_count":  6,
+                            "attempt_count":  6,
+                            "median_time_ms":  58,
+                            "jitter_ms":  47
+                        },
+                        {
+                            "name":  "TTL5_Only",
+                            "args":  "--set-ttl 5",
+                            "success":  true,
+                            "stage":  "validation",
+                            "success_count":  6,
+                            "attempt_count":  6,
+                            "median_time_ms":  54,
+                            "jitter_ms":  15
+                        },
+                        {
+                            "name":  "Preset9_TTL5",
+                            "args":  "-9 --set-ttl 5",
+                            "success":  true,
+                            "stage":  "validation",
+                            "success_count":  6,
+                            "attempt_count":  6,
+                            "median_time_ms":  58,
+                            "jitter_ms":  11
+                        }
+                    ]
+}

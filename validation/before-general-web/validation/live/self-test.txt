@@ -1,0 +1,9 @@
+PASS: Real WinDivert engine activated, PID 42192
+PASS: Packet worker has no visible window
+PASS: Roblox attached while Discord stayed active, same PID 42192
+PASS: Discord detached while Roblox stayed active, same PID 42192
+PASS: Discord reattached without restarting the packet worker
+PASS: Empty policy keeps the shared worker idle in the same process
+PASS: Owned worker completed cooperative shutdown
+PASS: Owned driver service was stopped and its registration removed
+NOTE: This test changed no hosts entries or startup tasks and did not log into Discord or Roblox.

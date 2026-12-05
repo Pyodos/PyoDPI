@@ -1,0 +1,8 @@
+Normal kullanim icin ana klasordeki discord_smart.cmd dosyasini acin.
+
+Iki asamali ilk kalibrasyon genellikle 1-2 dakika surer.
+Discord acikken CMD penceresini kapatmayin. Discord kapandiginda paket yalnizca
+kendi GoodbyeDPI islemini temizleyip kapanir.
+
+Baglanti sorununda discord_recalibrate.cmd dosyasini calistirin.
+Kaldirmak icin DiscorDPI_Uninstall.cmd dosyasini yonetici olarak calistirin.

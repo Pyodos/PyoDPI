@@ -1,0 +1,79 @@
+x86_64
+PASS: Policy path is valid
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Live policy mode loads explicitly
+PASS: Monitor starts without a packet filter
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Root and case-insensitive subdomain matching work
+PASS: Domain boundaries exclude unrelated hosts
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 2 (3 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Second service attaches while the first stays active
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 3 (2 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Stopping Discord removes only Discord rules
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Malformed replacement preserves the last valid policy
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Owner mismatch is rejected
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 4 (0 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Empty policy disables every service without restarting
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Old revisions cannot reactivate a stopped service
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 5 (1 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: A stopped service can reconnect in the same process
+PASS: Monitor shuts down cleanly
+
+x86
+PASS: Policy path is valid
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Live policy mode loads explicitly
+PASS: Monitor starts without a packet filter
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Root and case-insensitive subdomain matching work
+PASS: Domain boundaries exclude unrelated hosts
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 2 (3 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Second service attaches while the first stays active
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 3 (2 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Stopping Discord removes only Discord rules
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Malformed replacement preserves the last valid policy
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Owner mismatch is rejected
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 4 (0 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: Empty policy disables every service without restarting
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+PASS: Old revisions cannot reactivate a stopped service
+PASS: Policy fixture can be created
+PASS: Policy replacement is atomic
+Runtime policy applied: 5 (1 domains)
+PASS: Monitor acknowledges the applied revision without network traffic
+PASS: A stopped service can reconnect in the same process
+PASS: Monitor shuts down cleanly

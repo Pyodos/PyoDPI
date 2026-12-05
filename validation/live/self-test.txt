@@ -1,0 +1,13 @@
+PASS: Real WinDivert engine activated, PID 24828
+PASS: Packet worker has no visible window
+PASS: Roblox attached while Discord stayed active, same PID 24828
+PASS: Discord detached while Roblox stayed active, same PID 24828
+PASS: Discord reattached without restarting the packet worker
+PASS: General Web attached without restarting, same PID 24828
+PASS: A UDP DNS query to a documentation-only address was answered through HTTPS
+PASS: General Web reached example.com, wikipedia.org and microsoft.com over HTTPS
+PASS: General Web stopped and selected coverage returned in the same worker
+PASS: Empty policy keeps the shared worker idle in the same process
+PASS: Owned worker completed cooperative shutdown
+PASS: Owned driver service was stopped and its registration removed
+NOTE: This test changed no hosts entries or startup tasks and did not log into Discord or Roblox.

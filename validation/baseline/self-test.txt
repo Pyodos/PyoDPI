@@ -1,0 +1,31 @@
+PASS: Embedded localized startup labels load
+PASS: Single EXE extracts its embedded engine
+PASS: Payload excludes personal calibration and logs
+PASS: Extraction repairs modified managed engine files
+PASS: Windows argument quoting preserves trailing slashes
+PASS: Control window and custom tray icon are available
+PASS: Opening the app does not change startup registration
+PASS: GUI enable action updates the shared startup controls
+PASS: Tray disable action updates the control window
+PASS: Start action begins the engine once
+PASS: Ready state reaches the control window
+PASS: Separate log viewer displays streamed output
+PASS: Closing logs does not stop the engine
+PASS: Minimize hides the control window to the tray
+PASS: Tray restore reopens the control window
+PASS: Stop action requests cooperative cleanup
+PASS: Completed shutdown permits a fresh start
+PASS: Application exit waits for engine cleanup
+PASS: Control window lifecycle checks completed
+PASS: Startup launch runs in the tray and starts the engine
+PASS: Startup manager rejects relative executable paths
+PASS: Startup task identity is scoped to the current Windows user
+FAIL: System.UnauthorizedAccessException: Erişim engellendi. (HRESULT özel durum döndürdü: 0x80070005 (E_ACCESSDENIED))
+   konum: System.Dynamic.ComRuntimeHelpers.CheckThrowException(Int32 hresult, ExcepInfo& excepInfo, UInt32 argErr, String message)
+   konum: CallSite.Target(Closure , CallSite , ComObject )
+   konum: System.Dynamic.UpdateDelegates.UpdateAndExecute1[T0,TRet](CallSite site, T0 arg0)
+   konum: System.Dynamic.UpdateDelegates.UpdateAndExecuteVoid1[T0](CallSite site, T0 arg0)
+   konum: DiscordDpiApp.StartupManager.CreateConnectedService()
+   konum: DiscordDpiApp.StartupManager.IsEnabled()
+   konum: DiscordDpiApp.SelfTests.TestStartupDefinition()
+   konum: DiscordDpiApp.SelfTests.Run(String report)

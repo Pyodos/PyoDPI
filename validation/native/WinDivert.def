@@ -1,0 +1,6 @@
+LIBRARY WinDivert.dll
+EXPORTS
+WinDivertShutdown
+WinDivertSend
+WinDivertHelperParsePacket
+WinDivertHelperCalcChecksums
