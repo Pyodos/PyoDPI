@@ -1,26 +1,35 @@
-param([string]$OutputDirectory)
+param([string]$OutputDirectory, [switch]$NoBuild)
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) { $OutputDirectory = Join-Path $root "release" }
-& (Join-Path $PSScriptRoot "build_exe.ps1")
+# -NoBuild packages the committed PyoDPI.exe as is (a rebuild changes its bytes).
+if (-not $NoBuild) { & (Join-Path $PSScriptRoot "build_exe.ps1") }
 $staging = Join-Path $root (".exe-release-" + [guid]::NewGuid().ToString("N"))
-[void][IO.Directory]::CreateDirectory($staging)
+# Files go into a PyoDPI folder so extracting the zip yields one folder.
+$package = Join-Path $staging "PyoDPI"
+[void][IO.Directory]::CreateDirectory($package)
 try {
     $lines = @()
     foreach ($name in @("PyoDPI.exe", "README_EXE.txt", "WinDivert_Clear.bat")) {
         $source = Join-Path (Split-Path -Parent $root) $name
-        Copy-Item -LiteralPath $source -Destination (Join-Path $staging $name)
+        Copy-Item -LiteralPath $source -Destination (Join-Path $package $name)
         $sha = [Security.Cryptography.SHA256]::Create()
         try { $hash = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($source))).Replace("-", "") }
         finally { $sha.Dispose() }
         $lines += "$hash *$name"
     }
-    [IO.File]::WriteAllLines((Join-Path $staging "SHA256SUMS.txt"), $lines, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllLines((Join-Path $package "SHA256SUMS.txt"), $lines, [Text.UTF8Encoding]::new($false))
     [void][IO.Directory]::CreateDirectory($OutputDirectory)
     $archive = Join-Path $OutputDirectory "PyoDPI_Windows.zip"
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::CreateFromDirectory($staging, $archive)
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    # Entries are written by hand: .NET Framework's CreateFromDirectory uses "\" separators in folder entries.
+    $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $package -File) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, "PyoDPI/" + $file.Name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $zip.Dispose() }
     Write-Output "EXE release archive: $archive"
 } finally {
     $resolved = [IO.Path]::GetFullPath($staging)
