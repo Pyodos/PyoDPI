@@ -46,6 +46,11 @@ namespace DiscordDpiApp
         /// <summary>Prefix used in the description to record the owning user SID.</summary>
         internal const string OwnerSidPrefix = "OwnerSID=";
 
+        /// <summary>On-demand launch task: lets the installed copy start elevated without a UAC prompt.</summary>
+        internal const string LaunchOwnershipMarker = "DiscordDPI managed launch task";
+        internal const string LaunchTaskNamePrefix = "DiscordDPI-Launch-";
+        internal const string LaunchArgument = "--launch";
+
         // --------------------------------------------------------------------
         // Task Scheduler COM enumeration values (taskschd.h)
         // --------------------------------------------------------------------
@@ -62,14 +67,19 @@ namespace DiscordDpiApp
         private const int HResultPathNotFound = unchecked((int)0x80070003);
 
         private readonly string _executablePath;
+        private readonly bool _launchTask;
 
         /// <summary>
         /// Creates a manager for the given executable. The path is stored after
         /// being validated and normalized; nothing is written to the scheduler.
         /// </summary>
         /// <param name="executablePath">Fully qualified path to the DiscordDPI executable.</param>
-        public StartupManager(string executablePath)
+        public StartupManager(string executablePath) : this(executablePath, false) { }
+
+        /// <summary>Creates a manager for the logon task, or for the on-demand launch task when <paramref name="launchTask"/> is true.</summary>
+        public StartupManager(string executablePath, bool launchTask)
         {
+            _launchTask = launchTask;
             if (string.IsNullOrEmpty(executablePath))
             {
                 throw new ArgumentException("Executable path must not be null or empty.", "executablePath");
@@ -89,6 +99,51 @@ namespace DiscordDpiApp
             get { return _executablePath; }
         }
 
+        private string TaskName(string sid) { return _launchTask ? LaunchTaskNamePrefix + sid : BuildTaskName(sid); }
+        private string Description(string sid) { return _launchTask ? LaunchOwnershipMarker + " " + OwnerSidPrefix + sid : BuildDescription(sid); }
+        private string Argument { get { return _launchTask ? LaunchArgument : StartupArgument; } }
+
+        /// <summary>
+        /// Starts the owned launch task. Returns false when it is missing, disabled,
+        /// foreign or points at another executable, so the caller can fall back to UAC.
+        /// </summary>
+        public bool TryRun()
+        {
+            string sid = GetCurrentUserSid();
+            dynamic service = null, folder = null, task = null, running = null;
+            try
+            {
+                service = CreateConnectedService();
+                folder = service.GetFolder("\\");
+                task = TryGetTaskOrNull(folder, TaskName(sid));
+                if (task == null || !IsOwned(task, sid)) return false;
+                running = task.Run(null);
+                return true;
+            }
+            catch (COMException) { return false; }
+            catch (InvalidOperationException) { return false; }
+            finally
+            {
+                ReleaseComObject((object)running); ReleaseComObject((object)task);
+                ReleaseComObject((object)folder); ReleaseComObject((object)service);
+            }
+        }
+
+        private bool IsOwned(dynamic task, string sid)
+        {
+            if (!(bool)task.Enabled) return false;
+            dynamic definition = task.Definition;
+            try { return HasDescription(definition, Description(sid)) && HasCurrentUserPrincipal(definition, sid) && HasAction(definition, _executablePath, Argument); }
+            finally { ReleaseComObject((object)definition); }
+        }
+
+        private bool IsOwnedIdentity(dynamic task, string sid)
+        {
+            dynamic definition = task.Definition;
+            try { return HasDescription(definition, Description(sid)) && HasCurrentUserPrincipal(definition, sid); }
+            finally { ReleaseComObject((object)definition); }
+        }
+
         // --------------------------------------------------------------------
         // IStartupManager
         // --------------------------------------------------------------------
@@ -102,7 +157,7 @@ namespace DiscordDpiApp
         public bool IsEnabled()
         {
             string sid = GetCurrentUserSid();
-            string taskName = BuildTaskName(sid);
+            string taskName = TaskName(sid);
 
             dynamic service = null;
             dynamic folder = null;
@@ -117,7 +172,7 @@ namespace DiscordDpiApp
                     return false;
                 }
 
-                return IsOwnedTask(task, sid, _executablePath);
+                return IsOwned(task, sid);
             }
             catch (COMException ex)
             {
@@ -139,7 +194,7 @@ namespace DiscordDpiApp
         public void Enable()
         {
             string sid = GetCurrentUserSid();
-            string taskName = BuildTaskName(sid);
+            string taskName = TaskName(sid);
 
             dynamic service = null;
             dynamic folder = null;
@@ -152,7 +207,7 @@ namespace DiscordDpiApp
                 folder = service.GetFolder("\\");
 
                 existing = TryGetTaskOrNull(folder, taskName);
-                if (existing != null && !IsOwnedTaskIdentity(existing, sid))
+                if (existing != null && !IsOwnedIdentity(existing, sid))
                 {
                     throw new InvalidOperationException(string.Format(
                         CultureInfo.InvariantCulture,
@@ -196,7 +251,7 @@ namespace DiscordDpiApp
         public void Disable()
         {
             string sid = GetCurrentUserSid();
-            string taskName = BuildTaskName(sid);
+            string taskName = TaskName(sid);
 
             dynamic service = null;
             dynamic folder = null;
@@ -212,7 +267,7 @@ namespace DiscordDpiApp
                     return; // Idempotent: nothing to remove.
                 }
 
-                if (!IsOwnedTaskIdentity(existing, sid))
+                if (!IsOwnedIdentity(existing, sid))
                 {
                     throw new InvalidOperationException(string.Format(
                         CultureInfo.InvariantCulture,
@@ -406,7 +461,7 @@ namespace DiscordDpiApp
             try
             {
                 information = definition.RegistrationInfo;
-                information.Description = BuildDescription(sid);
+                information.Description = Description(sid);
                 information.Author = "DiscordDPI";
                 principal = definition.Principal;
                 principal.UserId = sid;
@@ -414,10 +469,13 @@ namespace DiscordDpiApp
                 principal.RunLevel = TaskRunLevelHighest;
                 triggers = definition.Triggers;
                 triggers.Clear();
-                trigger = triggers.Create(TaskTriggerLogon);
-                trigger.UserId = sid;
-                trigger.Delay = LogonDelay;
-                trigger.Enabled = true;
+                if (!_launchTask)
+                {
+                    trigger = triggers.Create(TaskTriggerLogon);
+                    trigger.UserId = sid;
+                    trigger.Delay = LogonDelay;
+                    trigger.Enabled = true;
+                }
                 settings = definition.Settings;
                 settings.Enabled = true;
                 settings.AllowDemandStart = true;
@@ -429,7 +487,7 @@ namespace DiscordDpiApp
                 actions.Clear();
                 action = actions.Create(TaskActionExec);
                 action.Path = _executablePath;
-                action.Arguments = StartupArgument;
+                action.Arguments = Argument;
                 action.WorkingDirectory = Path.GetDirectoryName(_executablePath);
             }
             finally
@@ -441,10 +499,12 @@ namespace DiscordDpiApp
             }
         }
 
-        private static bool HasOwnershipMarker(dynamic definition, string sid)
+        private static bool HasOwnershipMarker(dynamic definition, string sid) { return HasDescription(definition, BuildDescription(sid)); }
+
+        private static bool HasDescription(dynamic definition, string description)
         {
             dynamic information = definition.RegistrationInfo;
-            try { return string.Equals((string)information.Description, BuildDescription(sid), StringComparison.Ordinal); }
+            try { return string.Equals((string)information.Description, description, StringComparison.Ordinal); }
             finally { ReleaseComObject((object)information); }
         }
 
@@ -486,7 +546,9 @@ namespace DiscordDpiApp
             return string.Equals(value, GetCurrentAccountName(), StringComparison.OrdinalIgnoreCase);
         }
 
-        private static bool HasExpectedAction(dynamic definition, string expectedPath)
+        private static bool HasExpectedAction(dynamic definition, string expectedPath) { return HasAction(definition, expectedPath, StartupArgument); }
+
+        private static bool HasAction(dynamic definition, string expectedPath, string argument)
         {
             dynamic actions = definition.Actions;
             try
@@ -505,7 +567,8 @@ namespace DiscordDpiApp
                         }
 
                         string path = action.Path;
-                        if (PathsEqual(path, expectedPath) && ArgumentsEqual(action.Arguments))
+                        string arguments = action.Arguments;
+                        if (PathsEqual(path, expectedPath) && arguments != null && string.Equals(arguments.Trim(), argument, StringComparison.OrdinalIgnoreCase))
                         {
                             return true;
                         }
@@ -552,7 +615,7 @@ namespace DiscordDpiApp
 
             if (action == "register" || action == "delete")
             {
-                message += " Administrator privileges are required to manage the DiscordDPI startup task.";
+                message += " Administrator privileges are required to manage DiscordDPI scheduled tasks.";
             }
 
             return new InvalidOperationException(message, ex);

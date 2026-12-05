@@ -147,6 +147,8 @@ namespace DiscordDpiApp
     {
         private readonly SharedEngineManager manager;
         private readonly IStartupManager startup;
+        private readonly IStartupManager launch;
+        private readonly Button launchToggle;
         private readonly bool automatic;
         private readonly bool hidden;
         private readonly System.Threading.EventWaitHandle showRequest;
@@ -167,9 +169,9 @@ namespace DiscordDpiApp
         internal readonly ServicePanel DiscordPanel;
         internal readonly ServicePanel RobloxPanel;
         internal readonly ServicePanel GeneralPanel;
-        public ServicesWindow(SharedEngineManager worker, IStartupManager startupManager, bool startAutomatically, bool launchHidden, System.Threading.EventWaitHandle request)
+        public ServicesWindow(SharedEngineManager worker, IStartupManager startupManager, bool startAutomatically, bool launchHidden, System.Threading.EventWaitHandle request, IStartupManager launchManager = null)
         {
-            manager = worker; startup = startupManager; automatic = startAutomatically; hidden = launchHidden; showRequest = request;
+            manager = worker; startup = startupManager; launch = launchManager; automatic = startAutomatically; hidden = launchHidden; showRequest = request;
             icon = Assets.LoadIcon(); Icon = icon; Text = Texts.Get("HubTitle"); Font = new Font("Segoe UI", 10);
             if (hidden) { Opacity = 0; ShowInTaskbar = false; }
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -208,6 +210,9 @@ namespace DiscordDpiApp
             enable = Theme.Button("EnableStartup", 210); disable = Theme.Button("DisableStartup", 280);
             enable.Click += delegate { ChangeStartup(true); }; disable.Click += delegate { ChangeStartup(false); };
             settings.Controls.Add(enable); settings.Controls.Add(disable);
+            launchToggle = Theme.Button("NoUacEnable", 250); launchToggle.Visible = launch != null;
+            launchToggle.Click += delegate { ChangeLaunch(); };
+            settings.Controls.Add(launchToggle);
             layout.Controls.Add(header, 0, 0); layout.Controls.Add(cards, 0, 1); layout.Controls.Add(Tabs, 0, 2); layout.Controls.Add(startupState, 0, 3); layout.Controls.Add(settings, 0, 4); Content.Controls.Add(layout);
             DarkTheme.CheckedChanged += delegate { ApplyTheme(); };
             ApplyTheme();
@@ -244,6 +249,7 @@ namespace DiscordDpiApp
             foreach (TabPage page in Tabs.TabPages) page.BackColor = BoardColors.Surface(dark);
             BoardColors.StyleButton(enable, dark);
             BoardColors.StyleButton(disable, dark);
+            BoardColors.StyleButton(launchToggle, dark);
             DiscordPanel.SetTheme(dark); RobloxPanel.SetTheme(dark); GeneralPanel.SetTheme(dark);
             Tabs.Invalidate();
         }
@@ -256,6 +262,15 @@ namespace DiscordDpiApp
         {
             try { bool enabled = startup.IsEnabled(); startupState.Text = Texts.Get(enabled ? "StartupOn" : "StartupOff"); enable.Enabled = enableMenu.Enabled = !enabled; disable.Enabled = disableMenu.Enabled = enabled; }
             catch (Exception exception) { startupState.Text = Texts.Get("StartupUnknown"); manager.Discord.Log("[STARTUP] " + exception.Message); }
+            if (launch == null) return;
+            try { launchToggle.Text = Texts.Get(launch.IsEnabled() ? "NoUacDisable" : "NoUacEnable"); launchToggle.Enabled = true; }
+            catch (Exception exception) { launchToggle.Enabled = false; manager.Discord.Log("[LAUNCH] " + exception.Message); }
+        }
+        private void ChangeLaunch()
+        {
+            try { if (launch.IsEnabled()) launch.Disable(); else launch.Enable(); }
+            catch (Exception exception) { MessageBox.Show(this, exception.Message, Texts.Get("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            RefreshStartup();
         }
         private void ChangeStartup(bool enabled)
         {

@@ -136,6 +136,18 @@ namespace DiscordDpiApp
                 Check(!(bool)expected.Invoke(null, new object[] { definition, Assembly.GetExecutingAssembly().Location }), "Startup state rejects tasks with extra actions");
                 Check(StartupManager.PathsEqual(Assembly.GetExecutingAssembly().Location, Assembly.GetExecutingAssembly().Location.ToUpperInvariant()), "Startup executable path comparison ignores letter case");
                 Check(!StartupManager.ArgumentsEqual("--startup --other"), "Startup state rejects additional unexpected arguments");
+                dynamic launchDefinition = service.NewTask(0);
+                try
+                {
+                    configure.Invoke(new StartupManager(Installer.Executable, true), new object[] { launchDefinition, sid });
+                    string launchXml = launchDefinition.XmlText;
+                    Check(launchXml.Contains("HighestAvailable") && launchXml.Contains("--launch") && launchXml.Contains(StartupManager.LaunchOwnershipMarker) && !launchXml.Contains("LogonTrigger"),
+                        "Launch task is elevated, on demand only and separately owned");
+                    Check(!(bool)marker.Invoke(null, new object[] { launchDefinition, sid }), "A launch task is never mistaken for the startup task");
+                }
+                finally { Marshal.FinalReleaseComObject((object)launchDefinition); }
+                Check(Installer.IsInstalledCopy(Installer.Executable.ToUpperInvariant()) && !Installer.IsInstalledCopy(Assembly.GetExecutingAssembly().Location) &&
+                    Installer.Executable.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase), "Installed copy lives under Program Files");
                 // NewTask constructs an in-memory definition; no scheduled task is registered.
             }
             finally { if (definition != null) Marshal.FinalReleaseComObject((object)definition); Marshal.FinalReleaseComObject((object)service); }

@@ -4,6 +4,11 @@ Discord + Roblox + General Web DPI
 1. Open DiscordDPI.exe and accept the Windows administrator prompt.
    Discord connection support starts automatically. Enable Roblox from its card.
    Start/Stop manages bypass rules; open the Discord/Roblox client separately.
+   On the first elevated start the application copies itself to
+   C:\Program Files\DiscordDPI and runs from there. Starting the original EXE later
+   updates that copy. "UAC sorusu olmadan aç" in the settings row lets later starts skip
+   the administrator prompt; "UAC sorusunu geri getir" turns it off again.
+   Re-enable "Bilgisayar ile başlat" once so startup uses the installed copy.
 
 2. Each service has a card with its current state and Start or Stop action.
    Use the detail tabs for connection checks and live output. Use the Dark Theme

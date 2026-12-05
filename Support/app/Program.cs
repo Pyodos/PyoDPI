@@ -27,11 +27,25 @@ namespace DiscordDpiApp
             try
             {
                 WindowsIdentity identity = WindowsIdentity.GetCurrent();
+                string self = Assembly.GetExecutingAssembly().Location;
                 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
                 {
+                    // The user's "open without UAC prompt" setting is the launch task itself; it only starts the protected installed copy.
+                    if (!startupLaunch && Installer.MatchesInstalled(self) && new StartupManager(Installer.Executable, true).TryRun()) return 0;
                     try { Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, startupLaunch ? "--startup" : "") { UseShellExecute = true, Verb = "runas" }); }
                     catch (Win32Exception) { MessageBox.Show(Texts.Get("NoAdmin"), Texts.Get("Title"), MessageBoxButtons.OK, MessageBoxIcon.Information); return 1; }
                     return 0;
+                }
+                if (!Installer.IsInstalledCopy(self))
+                {
+                    bool installed;
+                    try { installed = Installer.Install(self); }
+                    catch (Exception) { installed = false; }
+                    if (installed || File.Exists(Installer.Executable))
+                    {
+                        Process.Start(new ProcessStartInfo(Installer.Executable, startupLaunch ? "--startup" : "") { UseShellExecute = false, WorkingDirectory = Installer.Directory });
+                        return 0;
+                    }
                 }
                 string suffix = identity.User.Value;
                 bool first;
@@ -47,7 +61,7 @@ namespace DiscordDpiApp
                     {
                         using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\DiscordDpiShow-" + suffix))
                         {
-                            string engineDirectory = Assets.ExtractEngine(Assets.DataRoot);
+                            string engineDirectory = Assets.ExtractEngine(Installer.IsInstalledCopy(self) ? Installer.Directory : Assets.DataRoot);
                             string data = Path.Combine(Assets.DataRoot, "data"); Directory.CreateDirectory(data);
                             string oldStrategy = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "lib", "discord_strategy.json");
                             if (!File.Exists(oldStrategy)) oldStrategy = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "Support", "lib", "discord_strategy.json");
@@ -55,7 +69,7 @@ namespace DiscordDpiApp
                             if (!File.Exists(newStrategy) && File.Exists(oldStrategy)) File.Copy(oldStrategy, newStrategy, false);
                             string hostsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");
                             using (SharedEngineManager engine = new SharedEngineManager(new NativeRuntimeBackend(engineDirectory, data), true, new ServiceDns(hostsPath), data))
-                            using (ServicesWindow window = new ServicesWindow(engine, new StartupManager(Assembly.GetExecutingAssembly().Location), true, startupLaunch, show)) Application.Run(window);
+                            using (ServicesWindow window = new ServicesWindow(engine, new StartupManager(self), true, startupLaunch, show, Installer.IsInstalledCopy(self) ? new StartupManager(self, true) : null)) Application.Run(window);
                         }
                     }
                     finally { mutex.ReleaseMutex(); }

@@ -62,3 +62,5 @@ BoardDegraded=Etkin · Bağlantı uyarısı
 BoardPolicyUnknown=Durum doğrulanamadı
 BoardCovered=Genel Web kapsamında
 Retry=Tekrar dene
+NoUacEnable=UAC sorusu olmadan aç
+NoUacDisable=UAC sorusunu geri getir
