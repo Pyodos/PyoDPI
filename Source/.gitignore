@@ -1,0 +1,12 @@
+# Build inputs, toolchain and caches (reproducible via tools/prepare_native.py)
+.native-build/
+.exe-build-*/
+.exe-release-*/
+.release-staging-*/
+*.pdb
+# Local runtime data: logs and this PC's calibration
+discord_log.txt
+lib/runtime/
+# Local pre-fix file backup (now covered by git history)
+validation/before-fixes-20261205/
+release/

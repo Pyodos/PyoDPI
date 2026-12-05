@@ -1,0 +1,67 @@
+Binary file sources and verification
+====================================
+
+This package includes third-party GoodbyeDPI and WinDivert binaries. This
+file records the version and SHA-256 digest of each one.
+
+GoodbyeDPI
+----------
+- Project: ValdikSS/GoodbyeDPI
+- Version marker in the local binary: GoodbyeDPI v0.2.3rc3
+- Official release: https://github.com/ValdikSS/GoodbyeDPI/releases/tag/0.2.3rc3
+- Source code: https://github.com/ValdikSS/GoodbyeDPI/tree/0.2.3rc3
+- License: Apache License 2.0
+- License text: https://github.com/ValdikSS/GoodbyeDPI/blob/0.2.3rc3/LICENSE
+
+  File                    Size    SHA-256
+  x86/goodbyedpi.exe      100864  66E202C9FCE9E769E2BC791B7FD6F56F21EAB59F607F4ED0724E0C68C430DD1F
+  x86_64/goodbyedpi.exe   101888  8D412B094BB9C137FF25BA9A794D1122ECC84BB776DEBFF6C249723A13CC31CD
+
+The GoodbyeDPI executables are not Authenticode-signed. The version was
+checked against the version string inside the binary. The hashes above were
+computed locally from this package's copy; the upstream release page does
+not publish per-file hashes, so they make no claim of a byte-for-byte match
+with the official archive.
+
+WinDivert
+---------
+- Project: basil00/WinDivert
+- Local driver file version: 2.2
+- DLL version/hash match: WinDivert 2.2.0 family
+- Official releases: https://github.com/basil00/WinDivert/releases
+- 2.2.0 tag: https://github.com/basil00/WinDivert/releases/tag/v2.2.0
+- Source code: https://github.com/basil00/WinDivert/tree/v2.2.0
+- License: dual-licensed, LGPL v3 or GPL v2
+- License text: https://github.com/basil00/WinDivert/blob/v2.2.0/LICENSE
+
+  File                     Size   SHA-256                                                           Authenticode
+  x86/WinDivert.dll        43008  625FFDD95BFABFF32D0E8A95BEABCD303C01C8BBA73B90402D4E84D6E15DD8E5  Unsigned
+  x86/WinDivert32.sys      77784  29CA5CEB59C9C6993A349E82B1FD46078E6F8A302764153AB84FA22E382FCDCA  Valid
+  x86/WinDivert64.sys      92120  E69B5BA3F0CD6CFB2983E442636E7F0B342B61B15264B0328317D4559C82CF50  Valid
+  x86_64/WinDivert.dll     47104  6110BFA44667405179C3E15E12AF1B62037E447ED59B054B19042032995E6C7E  Unsigned
+  x86_64/WinDivert64.sys   92120  E69B5BA3F0CD6CFB2983E442636E7F0B342B61B15264B0328317D4559C82CF50  Valid
+
+The valid driver signature is issued to Cloudveil Technology Inc.
+
+Local verification
+------------------
+In PowerShell, from the package's main folder:
+
+  Get-ChildItem .\lib\x86, .\lib\x86_64 -File |
+      Get-FileHash -Algorithm SHA256
+
+  Get-ChildItem .\lib\x86, .\lib\x86_64 -File |
+      Get-AuthenticodeSignature |
+      Select-Object Path, Status, SignerCertificate
+
+If a hash does not match this file, do not run the file; rebuild the package
+from a trusted source.
+
+Distribution note
+-----------------
+Keep this file inside the package when you share it with friends or third
+parties. The GoodbyeDPI and WinDivert license terms also apply; adding the
+official LICENSE texts to the distribution archive is recommended.
+discord_log.txt may contain local file paths and discord_strategy.json is only
+valid for the PC it was calibrated on; reset both when preparing a clean
+distribution.

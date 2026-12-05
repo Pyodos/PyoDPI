@@ -1,0 +1,82 @@
+PASS: Embedded localized startup labels load
+PASS: Single EXE extracts its embedded engine
+PASS: Payload excludes personal calibration and logs
+PASS: Extraction repairs modified managed engine files
+PASS: Windows argument quoting preserves trailing slashes
+PASS: Control window and custom tray icon are available
+PASS: Opening the app does not change startup registration
+PASS: GUI enable action updates the shared startup controls
+PASS: Tray disable action updates the control window
+PASS: Start action begins the engine once
+PASS: Ready state reaches the control window
+PASS: Separate log viewer displays streamed output
+PASS: Closing logs does not stop the engine
+PASS: Minimize hides the control window to the tray
+PASS: Tray restore reopens the control window
+PASS: Stop action requests cooperative cleanup
+PASS: Completed shutdown permits a fresh start
+PASS: Application exit waits for engine cleanup
+PASS: Control window lifecycle checks completed
+PASS: Startup launch runs in the tray and starts the engine
+PASS: A valid existing domain-scoped calibration is preserved
+PASS: Calibration from another machine is rejected
+PASS: Modified or globally acting saved arguments are rejected
+PASS: DNS cleanup preserves user entries and the other service's block
+PASS: Probe redirects count only when they stay on the same HTTPS site
+PASS: Removing both managed DNS blocks restores original hosts text
+PASS: Malformed DNS ownership markers preserve existing hosts content
+PASS: Recognized legacy Discord DNS entries migrate without leaving conflicting rules
+PASS: Unrecognized user entries in a legacy block are preserved
+PASS: Atomic file cleanup preserves UTF-8 content and avoids adding a BOM
+PASS: A service waits for engine acknowledgement before reporting ready
+PASS: Discord starts without enabling Roblox
+PASS: Both services share one worker and a combined policy
+PASS: Stopping one service leaves the other running
+PASS: A stopped service is actually removed from the published policy
+PASS: Detaching a service preserves the worker process
+PASS: Reconnect and repeated start never duplicate the worker
+PASS: Service logs remain isolated
+PASS: Turkish labels load for the whole board
+PASS: Switching back reloads the English labels
+PASS: All three service cards remain visible above their detail tabs
+PASS: Dark theme updates cards without changing service controls
+PASS: Close prompt defaults to keeping the app in the tray
+PASS: Exit shows the driver closing green to red, then closes about one second later
+PASS: Switching tabs preserves both services and shows the selected log
+PASS: Roblox stop button preserves Discord
+PASS: Service board minimizes to the tray
+PASS: Engine output reaches only the services using the engine
+PASS: Closing the driver stops the engine and leaves services stopped, not stuck
+PASS: Services start again after the driver was closed
+PASS: A final stop keeps the engine closed even after a pending driver close
+PASS: General Web preserves individual selections in one worker
+PASS: An individual stop cannot falsely claim exclusion from General Web
+PASS: General Web cannot silently change a saved individual selection
+PASS: UI explains broad coverage and routes control through General Web
+PASS: Stopping General Web restores selected services without restarting
+PASS: General Web can run without any selected service
+PASS: Rapid pending operations converge to the latest acknowledged selection
+PASS: An acknowledgement timeout never falsely reports a completed stop
+PASS: Unexpected worker exit reaches both service views
+PASS: Startup manager rejects relative executable paths
+PASS: Startup task identity is scoped to the current Windows user
+PASS: A task principal reported as a bare user name is recognised as the current user
+PASS: Actual Task Scheduler lookup completes without creating or modifying tasks
+PASS: Startup definition uses interactive elevated execution without a password
+PASS: Startup definition uses this user's logon with a delay
+PASS: Startup definition has background arguments and no execution timeout
+PASS: Startup definition includes its ownership marker
+PASS: Startup definition recognizes the exact owner marker
+PASS: Startup ownership rejects a marker embedded in a foreign description
+PASS: Startup state validates the exact scheduler action
+PASS: Startup state rejects tasks with extra actions
+PASS: Startup executable path comparison ignores letter case
+PASS: Startup state rejects additional unexpected arguments
+PASS: Launch task is elevated, on demand only and separately owned
+PASS: A launch task is never mistaken for the startup task
+PASS: Driver ownership matches only this application's folders
+PASS: Installed copy lives under Program Files
+PASS: Real hidden PowerShell worker completes the GUI event handshake
+PASS: Real hidden worker stops without killing the process
+PASS: Real hidden worker ran its finally cleanup
+PASS: Redirected worker output reaches the log buffer

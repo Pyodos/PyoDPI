@@ -1,0 +1,8 @@
+For normal use, open discord_smart.cmd in the main folder.
+
+The two-stage first calibration usually takes 1-2 minutes.
+Do not close the CMD window while Discord is open. When Discord closes, the
+package cleans up only its own GoodbyeDPI process and exits.
+
+On connection problems run discord_recalibrate.cmd.
+To uninstall, run DiscorDPI_Uninstall.cmd as administrator.

@@ -1,0 +1,103 @@
+Discord Smart Bypass - How it works
+===================================
+
+This package handles Discord access problems on Windows in three layers.
+It is not a VPN and does not change the network adapter's DNS server.
+
+1. DPI layer
+------------
+goodbyedpi.exe uses the WinDivert driver to apply the selected DPI bypass
+strategy only to traffic for the domains in discord_domains.txt. The package
+ships 12 ready strategies.
+
+Startup and shutdown cleanup is limited by file path:
+
+- Only the process running from this package's goodbyedpi.exe path is closed.
+- GoodbyeDPI processes running from other folders are kept.
+- If another GoodbyeDPI is running, no second network filter is started; you
+  are asked to close the other session.
+- If the WinDivert driver path belongs to this package, the service is
+  force-stopped with "sc stop" after GoodbyeDPI closes and its entry is deleted.
+- A WinDivert service of another file path is never stopped or deleted.
+
+2. Safe hosts management
+------------------------
+IPv4 addresses for the Discord domains are fetched over Cloudflare
+DNS-over-HTTPS. Every answer is validated as a real IPv4 address. The hosts
+file is not changed until every required domain resolves.
+
+After a successful lookup the entries are written atomically inside this
+marked block:
+
+  # BEGIN Discord Smart Bypass (managed)
+  # Updated: ...
+  ...
+  # END Discord Smart Bypass (managed)
+
+Updates and removal target only this block. Your comments and other host
+entries are kept. When migrating from an old version, only the exact app
+domains are cleaned if the old version's known header or a strong
+fingerprint (discord.com and updates.discord.com together with at least five
+known domains) is found. Single Discord entries of your own are not treated
+as an old version.
+
+updates.discord.com is pointed at the verified Cloudflare edge IPv4 address of
+discord.com. If a new lookup fails, the working old block is not deleted.
+
+3. Calibration and health check
+-------------------------------
+Quick calibration has two stages. First each of the 12 strategies is scanned
+once against these three targets:
+
+- Discord API: https://discord.com/api/v10/gateway
+- Discord updater: https://updates.discord.com/
+- Discord CDN: https://cdn.discordapp.com/
+
+The best three strategies that pass the quick scan are verified again with
+two more requests per target. An HTTP error code counts as success because it
+shows that network/TLS access works; DNS, TCP or TLS errors count as failures.
+In the final check both requests of every target must pass.
+
+Selection order:
+
+1. Highest number of successful attempts
+2. Lowest median latency
+3. Lowest latency jitter
+
+On every start the saved strategy's name and arguments are compared with the
+allowed strategy list. The record also holds a machine binding anonymised
+with SHA-256; a package copied to another PC recalibrates there. The raw
+Windows MachineGuid is never written to the file. Then the API, updater and
+CDN are each checked twice again. If the saved strategy fails, a fallback is
+tried; if both fail, Discord is not opened.
+
+Starting Discord
+----------------
+- If Discord is already running it is not force-closed and no second copy is
+  opened.
+- Otherwise the app-* folders are sorted by real version number, not as text,
+  and the newest Discord.exe is started.
+- The app waits up to 15 seconds for the Discord process to actually appear.
+- No success message is written before the start is verified.
+
+Uninstall
+---------
+DiscorDPI_Uninstall.cmd opens lib\uninstall.ps1 as administrator. The
+uninstaller:
+
+1. Closes only this package's GoodbyeDPI process.
+2. Removes only this package's stopped WinDivert service entry.
+3. Removes only the marked hosts block and flushes the DNS cache.
+4. Deletes this package's lib folder and its four root files.
+5. Keeps other files or folders in the package folder, and the folder itself.
+
+Files
+-----
+- discord_smart.ps1: main flow, DNS lookup, calibration and Discord start
+- discord_common.ps1: scoped process/driver and safe hosts helpers
+- uninstall.ps1: safe uninstall
+- discord_domains.txt: GoodbyeDPI domain list
+- discord_strategy.json: this PC's calibration result
+- discord_log.txt: run log
+- test_startup_cleanup.ps1: syntax, scope and hosts safety tests
+- docs\BINARY_SOURCES.txt: third-party binary sources and hash values
