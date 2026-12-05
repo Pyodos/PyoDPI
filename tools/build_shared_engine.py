@@ -45,7 +45,10 @@ replace_once(main, '    printf("Filter activated, GoodbyeDPI is now running!\\n"
 replace_once(main, '            debug("packet_type: %d, packet_v4: %d, packet_v6: %d\\n", packet_type, packet_v4, packet_v6);', '''            if (addr.Outbound && ppUdpHdr && ppUdpHdr->DstPort == htons(443) && runtime_policy_block_quic(packet_data, packet_dataLen)) continue;
             if (addr.Outbound && ppUdpHdr && ppUdpHdr->DstPort == htons(53) && runtime_policy_general() &&
                 general_dns_public_query(packet_data, packet_dataLen)) {
-                if (!general_dns_submit(packet, packetLen, &addr)) { puts("General DNS queue is full; request dropped."); fflush(stdout); }
+                if (!general_dns_submit(packet, packetLen, &addr)) {
+                    static DWORD last_drop_report;
+                    if (GetTickCount() - last_drop_report > 5000) { last_drop_report = GetTickCount(); puts("General DNS queue is full; requests are being dropped."); fflush(stdout); }
+                }
                 continue;
             }
             debug("packet_type: %d, packet_v4: %d, packet_v6: %d\\n", packet_type, packet_v4, packet_v6);''')

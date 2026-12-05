@@ -70,7 +70,8 @@ namespace DiscordDpiApp
         {
             byte[] before = File.ReadAllBytes(hostsPath);
             Encoding encoding; string source;
-            using (StreamReader reader = new StreamReader(new MemoryStream(before), new UTF8Encoding(false, true), true)) { source = reader.ReadToEnd(); encoding = reader.CurrentEncoding; }
+            try { using (StreamReader reader = new StreamReader(new MemoryStream(before), new UTF8Encoding(false, true), true)) { source = reader.ReadToEnd(); encoding = reader.CurrentEncoding; } }
+            catch (DecoderFallbackException) { encoding = Encoding.Default; source = encoding.GetString(before); }
             string updated = ReplaceBlock(source, id, entries);
             if (updated == source) return;
             // Write beside the destination so replacement stays on the same volume and preserves its ACL.

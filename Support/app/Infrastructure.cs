@@ -68,6 +68,17 @@ namespace DiscordDpiApp
             return directory;
         }
 
+        public static string ReadPayloadText(string entryName)
+        {
+            using (Stream stream = Open("Payload"))
+            using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                ZipArchiveEntry entry = archive.GetEntry(entryName);
+                if (entry == null) throw new FileNotFoundException("An embedded engine resource is missing: " + entryName);
+                using (StreamReader reader = new StreamReader(entry.Open(), Encoding.UTF8)) return reader.ReadToEnd();
+            }
+        }
+
         private static bool EqualBytes(byte[] first, byte[] second)
         {
             if (first.Length != second.Length) return false;

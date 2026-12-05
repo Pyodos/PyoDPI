@@ -34,6 +34,9 @@ namespace DiscordDpiApp
             string combined = ServiceDns.ReplaceBlock(ServiceDns.ReplaceBlock(original, "Discord", new[] { "1.1.1.1 discord.com" }), "Roblox", new[] { "2.2.2.2 roblox.com" });
             string removed = ServiceDns.ReplaceBlock(combined, "Discord", new string[0]);
             check(removed.StartsWith(original, StringComparison.Ordinal) && !removed.Contains("discord.com") && removed.Contains("roblox.com"), "DNS cleanup preserves user entries and the other service's block");
+            check(SharedEngineManager.SameSiteRedirect("https://discord.com/api", "/app") && SharedEngineManager.SameSiteRedirect("https://www.roblox.com/", "https://web.roblox.com/home") &&
+                !SharedEngineManager.SameSiteRedirect("https://discord.com/", "http://discord.com/") && !SharedEngineManager.SameSiteRedirect("https://discord.com/", "https://blocked.example.net/") &&
+                !SharedEngineManager.SameSiteRedirect("https://discord.com/", "https://notdiscord.com/") && !SharedEngineManager.SameSiteRedirect("https://discord.com/", null), "Probe redirects count only when they stay on the same HTTPS site");
             check(ServiceDns.ReplaceBlock(removed, "Roblox", new string[0]) == original, "Removing both managed DNS blocks restores original hosts text");
             bool rejected = false;
             try { ServiceDns.ReplaceBlock(original + "# BEGIN Connection Hub Discord\r\n", "Discord", new string[0]); } catch (InvalidDataException) { rejected = true; }

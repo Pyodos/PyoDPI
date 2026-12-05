@@ -104,8 +104,15 @@ function Stop-GoodbyeDPI {
     if ($script:ownedGoodbyeDpiPid) {
         $ownedProcess = Get-Process -Id $script:ownedGoodbyeDpiPid -ErrorAction SilentlyContinue
         if ($ownedProcess) {
-            Stop-Process -Id $script:ownedGoodbyeDpiPid -Force -ErrorAction Stop
-            Log "Bu oturumun baslattigi GoodbyeDPI durduruldu (PID $script:ownedGoodbyeDpiPid)."
+            try {
+                Stop-Process -Id $script:ownedGoodbyeDpiPid -Force -ErrorAction Stop
+                Log "Bu oturumun baslattigi GoodbyeDPI durduruldu (PID $script:ownedGoodbyeDpiPid)."
+            }
+            catch {
+                # The process may exit on its own (for example after Ctrl+C) between lookup and stop.
+                if (Get-Process -Id $script:ownedGoodbyeDpiPid -ErrorAction SilentlyContinue) { throw }
+                Log "Bu oturumun baslattigi GoodbyeDPI zaten kapanmisti (PID $script:ownedGoodbyeDpiPid)."
+            }
         }
         $script:ownedGoodbyeDpiPid = $null
     }
@@ -574,7 +581,7 @@ try {
     Stop-GoodbyeDPI
     Assert-NoForeignGoodbyeDPI
     Assert-NoForeignWinDivertServices -LibraryDirectory $scriptDir
-    [void](Set-DNS)
+    $dnsReady = Set-DNS
 
     $strategy = $null
     if (-not $ForceRecalibrate) { $strategy = Get-SavedStrategy }
@@ -594,6 +601,8 @@ try {
 
     $gdpiProcess = Start-ValidatedGoodbyeDPI -PreferredStrategy $strategy
     if (-not $gdpiProcess) { throw "GoodbyeDPI baslatildi ancak Discord baglantisi dogrulanamadi." }
+    # DoH can be blocked before the bypass starts; retry once while GoodbyeDPI is running.
+    if (-not $dnsReady) { [void](Set-DNS) }
 
     [void](Start-OrReuseDiscord)
     Write-Host ""

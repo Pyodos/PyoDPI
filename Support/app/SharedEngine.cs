@@ -113,7 +113,7 @@ namespace DiscordDpiApp
             foreach (Process other in Process.GetProcessesByName("goodbyedpi-live")) { other.Dispose(); throw new InvalidOperationException("Another shared engine is already running. Close it before retrying."); }
             string architecture = Environment.Is64BitOperatingSystem ? "x86_64" : "x86";
             string binaries = Path.Combine(engineDirectory, architecture);
-            Dictionary<string, string> hashes = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(engineDirectory, "shared_engine_hashes.json")));
+            Dictionary<string, string> hashes = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, string>>(Assets.ReadPayloadText("shared_engine_hashes.json"));
             Verify(Path.Combine(binaries, "goodbyedpi-live.exe"), hashes[architecture]);
             Verify(Path.Combine(binaries, "WinDivert.dll"), architecture == "x86_64" ? "6110BFA44667405179C3E15E12AF1B62037E447ED59B054B19042032995E6C7E" : "625FFDD95BFABFF32D0E8A95BEABCD303C01C8BBA73B90402D4E84D6E15DD8E5");
             Verify(Path.Combine(binaries, Environment.Is64BitOperatingSystem ? "WinDivert64.sys" : "WinDivert32.sys"), Environment.Is64BitOperatingSystem ? "E69B5BA3F0CD6CFB2983E442636E7F0B342B61B15264B0328317D4559C82CF50" : "29CA5CEB59C9C6993A349E82B1FD46078E6F8A302764153AB84FA22E382FCDCA");
@@ -316,7 +316,11 @@ namespace DiscordDpiApp
                         HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
                         request.Timeout = 5000; request.ReadWriteTimeout = 5000; request.AllowAutoRedirect = false;
                         request.UserAgent = "Connection-Hub/1.0"; request.KeepAlive = false;
-                        using (HttpWebResponse response = (HttpWebResponse)request.GetResponse()) success = (int)response.StatusCode < 500;
+                        using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                        {
+                            int code = (int)response.StatusCode;
+                            success = code < 300 || (code < 400 && SameSiteRedirect(endpoint, response.Headers["Location"]));
+                        }
                     }
                     catch (WebException exception)
                     {
@@ -336,6 +340,15 @@ namespace DiscordDpiApp
                     service.State(passed == service.Definition.Endpoints.Length && dnsPassed ? "Running" : "Degraded");
                 });
             });
+        }
+        internal static bool SameSiteRedirect(string endpoint, string location)
+        {
+            if (String.IsNullOrEmpty(location)) return false;
+            Uri origin = new Uri(endpoint), target;
+            if (!Uri.TryCreate(origin, location, out target) || target.Scheme != Uri.UriSchemeHttps) return false;
+            string[] labels = origin.Host.Split('.');
+            string site = labels.Length >= 2 ? labels[labels.Length - 2] + "." + labels[labels.Length - 1] : origin.Host;
+            return String.Equals(target.Host, site, StringComparison.OrdinalIgnoreCase) || target.Host.EndsWith("." + site, StringComparison.OrdinalIgnoreCase);
         }
         internal static bool CheckGeneralDns(Action<string> log)
         {

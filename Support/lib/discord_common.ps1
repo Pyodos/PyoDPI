@@ -142,6 +142,7 @@ function Stop-PackageGoodbyeDPI {
             Write-OptionalLog $Logger "Bu pakete ait GoodbyeDPI durduruldu (PID $($process.Id))."
         }
         catch {
+            if (-not (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)) { continue }
             throw "Bu pakete ait GoodbyeDPI islemi durdurulamadi (PID $($process.Id)): $($_.Exception.Message)"
         }
     }

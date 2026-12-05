@@ -171,6 +171,7 @@ namespace DiscordDpiApp
         {
             manager = worker; startup = startupManager; automatic = startAutomatically; hidden = launchHidden; showRequest = request;
             icon = Assets.LoadIcon(); Icon = icon; Text = Texts.Get("HubTitle"); Font = new Font("Segoe UI", 10);
+            if (hidden) { Opacity = 0; ShowInTaskbar = false; }
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(940, 700); MinimumSize = new Size(850, 650); StartPosition = FormStartPosition.CenterScreen;
             TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(18), ColumnCount = 1, RowCount = 5 };
@@ -225,7 +226,7 @@ namespace DiscordDpiApp
             timer = new Timer { Interval = 200 };
             timer.Tick += delegate
             {
-                try { manager.Poll(); } catch (Exception exception) { manager.Discord.Log(exception.Message); manager.Roblox.Log(exception.Message); }
+                try { manager.Poll(); } catch (Exception exception) { foreach (ServiceSession service in manager.Services) service.Log(exception.Message); }
                 DiscordPanel.SetCovered(manager.GeneralCoverage); RobloxPanel.SetCovered(manager.GeneralCoverage);
                 DiscordPanel.RefreshLog(); RobloxPanel.RefreshLog(); GeneralPanel.RefreshLog();
                 string engineText = manager.IsRunning ? Texts.Get(manager.GeneralCoverage ? "SharedGeneral" : "SharedRunning") + " | PID " + manager.ProcessId : Texts.Get("SharedIdle");
@@ -262,7 +263,7 @@ namespace DiscordDpiApp
             catch (Exception exception) { MessageBox.Show(this, exception.Message, Texts.Get("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
             RefreshStartup();
         }
-        internal void RestoreWindow() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+        internal void RestoreWindow() { Opacity = 1; ShowInTaskbar = true; Show(); WindowState = FormWindowState.Normal; Activate(); }
         internal void ExitApplication() { if (exiting) return; exiting = true; manager.Stop(); if (!manager.IsRunning) Close(); }
         protected override void OnResize(EventArgs args) { base.OnResize(args); if (WindowState == FormWindowState.Minimized) Hide(); }
         protected override void OnFormClosing(FormClosingEventArgs args)
