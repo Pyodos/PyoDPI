@@ -29,7 +29,7 @@ The GUI uses one hidden GoodbyeDPI process with Discord, Roblox, and General Web
 
 ## Build and verification
 
-From the project root:
+From the `Source` folder (the app compiles with the `csc.exe` that ships with Windows; the native engine needs Zig 0.13.0 under `.native-build/toolchain/zig-windows-x86_64-0.13.0/`):
 
 ```powershell
 python tools/prepare_native.py
@@ -38,6 +38,8 @@ python tools/test_runtime_policy.py
 python tools/verify_app.py build
 python tools/verify_app.py test
 python tools/verify_app.py live
+# Release zip (release/PyoDPI_Windows.zip); -NoBuild packages the committed PyoDPI.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/prepare_exe_release.ps1 -NoBuild
 ```
 
 Build inputs and caches stay in `.native-build`. The original executable is preserved in `validation/baseline/DiscordDPI.original.exe`; the earlier service-only version is kept in git history (`validation/before-general-web/`, removed after commit a663308; paths before the Source folder move were under `Support/`). The live test requests Windows UAC elevation, loads the real driver, checks unchanged PID across service/general transitions, verifies the actual DNS bridge and three HTTPS sites, then shuts down its owned worker and driver. It does not change adapter DNS, hosts entries, or startup tasks and does not log into either service.

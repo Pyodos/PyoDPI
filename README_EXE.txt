@@ -46,6 +46,6 @@ administrator rights on first start.
    To remove: turn off the two settings, choose "Close app", then delete
    C:\Program Files\PyoDPI and this EXE.
 
-Building from source: see Source\README.txt.
+Building from source: see the GitHub page below.
 License: GPL-3.0 (Source\LICENSE). Third-party notices: Source\lib.
 https://github.com/Pyodos/PyoDPI

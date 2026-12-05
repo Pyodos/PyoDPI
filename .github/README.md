@@ -67,7 +67,7 @@ Data and per-service logs are stored in `%LOCALAPPDATA%\PyoDPI\data`.
 | `Source/tools/` | Build, release, verification and test scripts. |
 | `Source/validation/` | Self-test reports and UI preview images. |
 
-Developer notes are in [`Source/README.txt`](/Source/README.txt) and [`Source/SHARED_ENGINE.txt`](/Source/SHARED_ENGINE.txt).
+Technical notes, the full build and test command list and the release steps are in [`Source/SHARED_ENGINE.txt`](/Source/SHARED_ENGINE.txt).
 
 ## Building from source
 
