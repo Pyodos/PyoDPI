@@ -38,7 +38,7 @@ python tools/test_runtime_policy.py
 python tools/verify_app.py build
 python tools/verify_app.py test
 python tools/verify_app.py live
-# Release zip (release/PyoDPI_Windows.zip); -NoBuild packages the committed PyoDPI.exe
+# Release zips (release/PyoDPI_Windows.zip and PyoDPI_Windows_with_Source.zip, Source as committed); -NoBuild packages the committed PyoDPI.exe
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/prepare_exe_release.ps1 -NoBuild
 ```
 

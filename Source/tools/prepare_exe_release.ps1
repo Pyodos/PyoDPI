@@ -31,6 +31,18 @@ try {
         }
     } finally { $zip.Dispose() }
     Write-Output "EXE release archive: $archive"
+    # Second asset: the same files plus Source/ as committed (git archive leaves out local build and log files).
+    $full = Join-Path $OutputDirectory "PyoDPI_Windows_with_Source.zip"
+    if (Test-Path -LiteralPath $full) { Remove-Item -LiteralPath $full -Force }
+    & git -C (Split-Path -Parent $root) archive --format=zip -9 --prefix=PyoDPI/ -o $full HEAD Source
+    if ($LASTEXITCODE -ne 0) { throw "git archive failed; the source archive needs a git checkout." }
+    $zip = [IO.Compression.ZipFile]::Open($full, [IO.Compression.ZipArchiveMode]::Update)
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $package -File) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, "PyoDPI/" + $file.Name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $zip.Dispose() }
+    Write-Output "Source release archive: $full"
 } finally {
     $resolved = [IO.Path]::GetFullPath($staging)
     if ($resolved.StartsWith([IO.Path]::GetFullPath($root).TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $resolved)) {
