@@ -11,3 +11,5 @@ validation/before-fixes-20261205/
 
 # Project-local agent tooling (impeccable skill, awesome-design-md)
 .claude/
+release/
+Support/release/

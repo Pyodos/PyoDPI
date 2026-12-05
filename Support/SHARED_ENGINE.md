@@ -40,6 +40,6 @@ rtk proxy python tools/verify_app.py test
 rtk proxy python tools/verify_app.py live
 ```
 
-Build inputs and caches stay in `.native-build`. The original executable is preserved in `validation/baseline/DiscordDPI.original.exe`; the working service-only version is in `validation/before-general-web/DiscordDPI.exe`. The live test requests Windows UAC elevation, loads the real driver, checks unchanged PID across service/general transitions, verifies the actual DNS bridge and three HTTPS sites, then shuts down its owned worker and driver. It does not change adapter DNS, hosts entries, or startup tasks and does not log into either service.
+Build inputs and caches stay in `.native-build`. The original executable is preserved in `validation/baseline/DiscordDPI.original.exe`; the earlier service-only version is kept in git history (`validation/before-general-web/`, removed after commit a663308). The live test requests Windows UAC elevation, loads the real driver, checks unchanged PID across service/general transitions, verifies the actual DNS bridge and three HTTPS sites, then shuts down its owned worker and driver. It does not change adapter DNS, hosts entries, or startup tasks and does not log into either service.
 
 Sources: [GoodbyeDPI v0.2.3rc3](https://github.com/ValdikSS/GoodbyeDPI/tree/0.2.3rc3), [WinDivert v2.2.0](https://github.com/basil00/WinDivert/tree/v2.2.0), [Roblox network requirements](https://en.help.roblox.com/hc/en-us/articles/115005744663-Troubleshooting-Education-Networks).

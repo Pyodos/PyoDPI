@@ -17,7 +17,7 @@ try {
     }
     [IO.File]::WriteAllLines((Join-Path $staging "SHA256SUMS.txt"), $lines, [Text.UTF8Encoding]::new($false))
     [void][IO.Directory]::CreateDirectory($OutputDirectory)
-    $archive = Join-Path $OutputDirectory "DiscordDPI_Windows.zip"
+    $archive = Join-Path $OutputDirectory "PyoDPI_Windows.zip"
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive -Force }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($staging, $archive)

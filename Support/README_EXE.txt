@@ -1,54 +1,48 @@
-Discord + Roblox + General Web DPI
-=================================
+PyoDPI - Discord, Roblox and General Web DPI helper
+===================================================
 
-1. Open DiscordDPI.exe and accept the Windows administrator prompt.
-   Discord connection support starts automatically. Enable Roblox from its card.
-   Start/Stop manages bypass rules; open the Discord/Roblox client separately.
-   On the first elevated start the application copies itself to
-   C:\Program Files\DiscordDPI and runs from there. Starting the original EXE later
-   updates that copy. "UAC sorusu olmadan aç" in the settings row lets later starts skip
-   the administrator prompt; "UAC sorusunu geri getir" turns it off again.
-   Re-enable "Bilgisayar ile başlat" once so startup uses the installed copy.
+Files in this package
+- DiscordDPI.exe         The application (Turkish interface).
+- WinDivert_Temizle.bat  Stops and unregisters a stuck WinDivert driver.
+- SHA256SUMS.txt         Checksums of the files above.
 
-2. Each service has a card with its current state and Start or Stop action.
-   Use the detail tabs for connection checks and live output. Use the Dark Theme
-   checkbox to switch the board appearance. No CMD window opens.
+Requirements: Windows 10/11 (64-bit or 32-bit, not ARM), .NET Framework 4.8,
+administrator rights on first start.
 
-   General Web is an optional third service. Start it to apply web connection support
-   beyond the Discord/Roblox domain lists. It includes both named services, so
-   their individual controls show general coverage while it is active. Stop
-   General Web to restore the preserved individual selections in the same worker.
+1. Open DiscordDPI.exe and accept the administrator prompt. On the first
+   elevated start the app copies itself to C:\Program Files\DiscordDPI and runs
+   from there. Starting this EXE again later updates that copy.
 
-3. Both services share one packet engine. Starting or stopping a service changes
-   its domain rules inside that running process. The other service remains enabled.
-   The application waits for the engine to acknowledge each rule change.
-   Stopping all three sessions leaves the engine running with an empty policy.
+2. Start tab: switch Discord, Roblox and General Web on or off with one click.
+   Discord starts automatically. Open the Discord or Roblox client separately.
+   General Web covers HTTP/HTTPS sites beyond the Discord/Roblox lists; while it
+   runs, Discord and Roblox are included in it.
 
-4. A ready state means the rules are active and HTTPS endpoints were reachable.
-   Test Discord voice and Roblox game joining separately in those applications.
-   This build does not add UDP tunneling or transform Roblox game packets.
-   A failed web check leaves the bypass enabled and displays a warning in the tab.
-   General Web also checks its HTTPS DNS bridge. Public UDP DNS is handled inside
-   the engine; adapter DNS settings are not changed. Standard local/reverse names
-   retain their original resolver. QUIC handshakes are suppressed in general mode
-   to encourage browser TCP fallback. Every site's accessibility is not guaranteed.
+3. Console tab: live output of each service, with pause and clear.
 
-5. Startup buttons control the existing per-user Windows startup task. Startup
-   registration is not changed automatically. Existing registration is preserved.
-   After moving the EXE, enable startup again to register its current location.
+4. Settings tab:
+   - "Bilgisayar ile başlat": start in the tray when Windows signs in.
+   - "UAC sorusu olmadan aç": later starts skip the administrator prompt.
+   - "Koyu tema": dark or light appearance.
+   - "WinDivert sürücüsü": live driver state and "Sürücüyü kapat" (stops the
+     driver; services can be started again afterwards).
 
-6. Minimize or close the main window to hide it in the tray. Double-click the tray
-   icon to restore it. Choose Exit from the tray menu to stop the shared engine,
-   remove its driver registration, and remove its per-service managed DNS entries.
+5. Minimize hides the window to the tray. The close button asks:
+   "Uygulamayı kapat" stops the engine and WinDivert, shows the driver turning
+   from green to red, then exits; "Sistem tepsisine küçült" keeps it running.
 
-7. The EXE contains its engine payload and targets Windows 10/11 with .NET 4.8.
-   Data and separate service log files are stored in:
-   %LOCALAPPDATA%\DiscordDPI\data
-   Existing safe machine-bound calibration is reused when compatible with
-   per-domain operation. Otherwise the default strategy is -5 --set-ttl 5.
-   The connection-check button does not run the legacy 12-strategy calibration.
-   Legacy CMD recalibration is available separately while the GUI is closed.
-   Do not run the GUI alongside another GoodbyeDPI session.
+6. If a WinDivert driver stays loaded, run WinDivert_Temizle.bat. It asks for
+   administrator rights, shows the state before and after, and only touches a
+   driver of another program after you answer "E".
 
-8. To remove the application, disable startup, exit from the tray, and delete
-   the EXE. Development details and verification commands are in SHARED_ENGINE.md.
+7. A ready state means the rules are active and HTTPS endpoints were reachable.
+   Test Discord voice and Roblox game joining in those apps. Not every site is
+   guaranteed to open in General Web. Do not run another GoodbyeDPI/WinDivert
+   tool at the same time.
+
+8. Data and per-service logs: %LOCALAPPDATA%\DiscordDPI\data
+   To remove: turn off the two settings, choose "Uygulamayı kapat", then delete
+   C:\Program Files\DiscordDPI and this EXE.
+
+Source, license (GPL-3.0) and third-party notices:
+https://github.com/Pyodos/PyoDPI
