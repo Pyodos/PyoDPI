@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
@@ -79,8 +80,48 @@ namespace DiscordDpiApp
                     check(window.Tabs.TabCount == 3 && window.DiscordPanel.Card.Visible && window.RobloxPanel.Card.Visible && window.GeneralPanel.Card.Visible, "All three service cards remain visible above their detail tabs");
                     window.DarkTheme.Checked = true;
                     check(window.DiscordPanel.Card.BackColor == BoardColors.Surface(true) && window.RobloxPanel.StopButton.Visible && window.DiscordPanel.StopButton.Visible, "Dark theme updates cards without changing service controls");
-                    window.Tabs.SelectedIndex = 1; Application.DoEvents(); window.RobloxPanel.RefreshLog();
-                    check(manager.Discord.IsRunning && manager.Roblox.IsRunning && window.RobloxPanel.VisibleLog.Contains("roblox-only-message"), "Switching tabs preserves both services and shows the selected log");
+                    string previews = Path.GetDirectoryName(Path.GetFullPath(report));
+                    Action<string> shot = delegate(string name)
+                    {
+                        window.Update(); Application.DoEvents();
+                        using (System.Drawing.Bitmap capture = new System.Drawing.Bitmap(window.Width, window.Height))
+                        using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(capture))
+                        { graphics.CopyFromScreen(window.Location, System.Drawing.Point.Empty, window.Size); capture.Save(Path.Combine(previews, name)); }
+                    };
+                    shot("board-start-dark.png");
+                    window.Tabs.SelectedIndex = 2; shot("board-settings-dark.png");
+                    window.DarkTheme.Checked = false; window.Tabs.SelectedIndex = 0; shot("board-start-light.png");
+                    window.Tabs.SelectedIndex = 2; shot("board-settings-light.png");
+                    window.DarkTheme.Checked = true;
+                    using (ClosePrompt prompt = new ClosePrompt(true))
+                    {
+                        prompt.StartPosition = FormStartPosition.Manual; prompt.Location = new System.Drawing.Point(window.Left + 240, window.Top + 200);
+                        prompt.Show(window); prompt.Update(); Application.DoEvents();
+                        using (System.Drawing.Bitmap capture = new System.Drawing.Bitmap(prompt.Width, prompt.Height))
+                        using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(capture))
+                        { graphics.CopyFromScreen(prompt.Location, System.Drawing.Point.Empty, prompt.Size); capture.Save(Path.Combine(previews, "close-prompt.png")); }
+                        check(prompt.AcceptButton != null && prompt.AcceptButton.DialogResult == DialogResult.No, "Close prompt defaults to keeping the app in the tray");
+                    }
+                    bool fakeLoaded = true;
+                    using (ClosePrompt prompt = new ClosePrompt(true, delegate { return fakeLoaded ? "Owned" : "None"; }, delegate { fakeLoaded = false; return true; }))
+                    {
+                        prompt.StartPosition = FormStartPosition.Manual; prompt.Location = new System.Drawing.Point(window.Left + 240, window.Top + 200);
+                        prompt.Show(window); Application.DoEvents();
+                        bool startedGreen = prompt.StatusKey == "Running";
+                        prompt.ExitButton.PerformClick(); prompt.Update(); Application.DoEvents();
+                        bool turnedRed = prompt.StatusKey == "Failed" && prompt.DialogResult != DialogResult.Yes;
+                        using (System.Drawing.Bitmap capture = new System.Drawing.Bitmap(prompt.Width, prompt.Height))
+                        using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(capture))
+                        { graphics.CopyFromScreen(prompt.Location, System.Drawing.Point.Empty, prompt.Size); capture.Save(Path.Combine(previews, "close-prompt-exiting.png")); }
+                        Stopwatch waited = Stopwatch.StartNew();
+                        while (prompt.DialogResult != DialogResult.Yes && waited.ElapsedMilliseconds < 3000) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
+                        check(startedGreen && turnedRed && prompt.DialogResult == DialogResult.Yes && waited.ElapsedMilliseconds >= 800, "Exit shows the driver closing green to red, then closes about one second later");
+                    }
+                    window.ShowConsole(1); Application.DoEvents(); window.RobloxPanel.RefreshLog();
+                    check(window.Tabs.SelectedIndex == 1 && manager.Discord.IsRunning && manager.Roblox.IsRunning && window.RobloxPanel.VisibleLog.Contains("roblox-only-message"), "Switching tabs preserves both services and shows the selected log");
+                    for (int line = 0; line < 80; line++) manager.Roblox.Log("console scroll preview line " + line + " with enough text to show how long lines wrap inside the console view");
+                    window.RobloxPanel.RefreshLog(); shot("board-console-dark.png");
+                    window.DarkTheme.Checked = false; shot("board-console-light.png"); window.DarkTheme.Checked = true;
                     using (System.Drawing.Bitmap preview = new System.Drawing.Bitmap(window.Width, window.Height)) { window.DrawToBitmap(preview, window.ClientRectangle); preview.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report)), "services-preview.png")); }
                     window.Update(); Application.DoEvents();
                     using (System.Drawing.Bitmap preview = new System.Drawing.Bitmap(window.Width, window.Height))
@@ -89,11 +130,24 @@ namespace DiscordDpiApp
                         graphics.CopyFromScreen(window.Location, System.Drawing.Point.Empty, window.Size);
                         preview.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report)), "services-desktop.png"));
                     }
-                    window.RobloxPanel.StopButton.PerformClick(); runtime.Acknowledge(); manager.Poll();
+                    window.Tabs.SelectedIndex = 0; Application.DoEvents(); window.RobloxPanel.StopButton.PerformClick(); runtime.Acknowledge(); manager.Poll();
                     check(manager.Discord.IsRunning && !manager.Roblox.IsRunning, "Roblox stop button preserves Discord");
                     window.WindowState = FormWindowState.Minimized; Application.DoEvents(); check(!window.Visible, "Service board minimizes to the tray");
                     window.RestoreWindow(); window.ExitApplication();
                 }
+            }
+            runtime = new FakeRuntimeBackend();
+            using (SharedEngineManager manager = new SharedEngineManager(runtime, false))
+            {
+                manager.Discord.Start(false); runtime.Acknowledge(); manager.Poll();
+                runtime.Emit("engine-line-for-active");
+                long seen; check(manager.Discord.Logs.Snapshot(out seen).Contains("engine-line-for-active") && !manager.GeneralWeb.Logs.Snapshot(out seen).Contains("engine-line-for-active"), "Engine output reaches only the services using the engine");
+                manager.StopEngine(); manager.Poll();
+                check(!runtime.IsRunning && manager.Discord.StateKey == "Stopped" && !manager.Discord.IsRunning, "Closing the driver stops the engine and leaves services stopped, not stuck");
+                manager.Discord.Start(false); runtime.Acknowledge(); manager.Poll();
+                check(runtime.IsRunning && runtime.Starts == 2 && manager.Discord.StateKey == "Running", "Services start again after the driver was closed");
+                manager.StopEngine(); manager.Stop(); manager.Poll(); manager.Roblox.Start(false);
+                check(!runtime.IsRunning && !manager.Roblox.Desired, "A final stop keeps the engine closed even after a pending driver close");
             }
             runtime = new FakeRuntimeBackend();
             using (SharedEngineManager manager = new SharedEngineManager(runtime, false))
@@ -112,7 +166,7 @@ namespace DiscordDpiApp
                     window.Show(); Application.DoEvents();
                     window.DiscordPanel.SetCovered(manager.GeneralCoverage); window.RobloxPanel.SetCovered(manager.GeneralCoverage);
                     check(!window.DiscordPanel.StopButton.Enabled && !window.RobloxPanel.StartButton.Enabled && window.GeneralPanel.StopButton.Enabled, "UI explains broad coverage and routes control through General Web");
-                    window.Tabs.SelectedIndex = 2; window.GeneralPanel.RefreshLog(); window.Update(); Application.DoEvents();
+                    window.Tabs.SelectedIndex = 0; window.GeneralPanel.RefreshLog(); window.Update(); Application.DoEvents();
                     using (System.Drawing.Bitmap preview = new System.Drawing.Bitmap(window.Width, window.Height))
                     using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(preview))
                     { graphics.CopyFromScreen(window.Location, System.Drawing.Point.Empty, window.Size); preview.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report)), "general-web-preview.png")); }

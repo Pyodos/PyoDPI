@@ -8,3 +8,6 @@ lib/runtime/
 Support/lib/runtime/
 # Local pre-fix file backup (now covered by git history)
 validation/before-fixes-20261205/
+
+# Project-local agent tooling (impeccable skill, awesome-design-md)
+.claude/

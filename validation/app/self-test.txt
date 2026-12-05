@@ -38,9 +38,15 @@ PASS: Reconnect and repeated start never duplicate the worker
 PASS: Service logs remain isolated
 PASS: All three service cards remain visible above their detail tabs
 PASS: Dark theme updates cards without changing service controls
+PASS: Close prompt defaults to keeping the app in the tray
+PASS: Exit shows the driver closing green to red, then closes about one second later
 PASS: Switching tabs preserves both services and shows the selected log
 PASS: Roblox stop button preserves Discord
 PASS: Service board minimizes to the tray
+PASS: Engine output reaches only the services using the engine
+PASS: Closing the driver stops the engine and leaves services stopped, not stuck
+PASS: Services start again after the driver was closed
+PASS: A final stop keeps the engine closed even after a pending driver close
 PASS: General Web preserves individual selections in one worker
 PASS: An individual stop cannot falsely claim exclusion from General Web
 PASS: General Web cannot silently change a saved individual selection
@@ -52,6 +58,7 @@ PASS: An acknowledgement timeout never falsely reports a completed stop
 PASS: Unexpected worker exit reaches both service views
 PASS: Startup manager rejects relative executable paths
 PASS: Startup task identity is scoped to the current Windows user
+PASS: A task principal reported as a bare user name is recognised as the current user
 PASS: Actual Task Scheduler lookup completes without creating or modifying tasks
 PASS: Startup definition uses interactive elevated execution without a password
 PASS: Startup definition uses this user's logon with a delay

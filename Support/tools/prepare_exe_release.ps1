@@ -7,7 +7,7 @@ $staging = Join-Path $root (".exe-release-" + [guid]::NewGuid().ToString("N"))
 [void][IO.Directory]::CreateDirectory($staging)
 try {
     $lines = @()
-    foreach ($name in @("DiscordDPI.exe", "README_EXE.txt")) {
+    foreach ($name in @("DiscordDPI.exe", "README_EXE.txt", "WinDivert_Temizle.bat")) {
         $source = if ($name -eq "DiscordDPI.exe") { Join-Path (Split-Path -Parent $root) $name } else { Join-Path $root $name }
         Copy-Item -LiteralPath $source -Destination (Join-Path $staging $name)
         $sha = [Security.Cryptography.SHA256]::Create()

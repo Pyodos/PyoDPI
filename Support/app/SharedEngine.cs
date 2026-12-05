@@ -138,7 +138,8 @@ namespace DiscordDpiApp
             {
                 int exit = process.ExitCode; process.WaitForExit(); process.Dispose(); process = null;
                 if (startedWorker) { DriverOwnership.Cleanup(engineDirectory); startedWorker = false; Log("Owned WinDivert driver stopped and service registration removed."); }
-                if (!stopping) throw new InvalidOperationException("The shared engine exited unexpectedly (code " + exit + ").");
+                bool requested = stopping; stopping = false; // A requested stop completed; a later Apply may start a new worker.
+                if (!requested) throw new InvalidOperationException("The shared engine exited unexpectedly (code " + exit + ").");
                 return;
             }
             if (stopping && DateTime.UtcNow > stopDeadline) { process.Kill(); Log("The owned engine exceeded its shutdown deadline and was terminated."); }
@@ -213,6 +214,7 @@ namespace DiscordDpiApp
         private readonly ServiceDns dns;
         private long revision;
         private volatile bool closing;
+        private bool reopen;
         public readonly ServiceSession Discord;
         public readonly ServiceSession Roblox;
         public readonly ServiceSession GeneralWeb;
@@ -229,7 +231,13 @@ namespace DiscordDpiApp
             if (dns != null) foreach (ServiceSession service in Services)
                 try { dns.Deactivate(service); } catch (Exception exception) { service.Log("Previous DNS cleanup failed: " + exception.Message); }
         }
-        private void EngineOutput(string line) { foreach (ServiceSession service in Services) service.Log("[ENGINE] " + line); }
+        /// <summary>Engine lines go to the services using the shared engine, so an idle service's console stays quiet.</summary>
+        private void EngineOutput(string line)
+        {
+            List<ServiceSession> active = new List<ServiceSession>();
+            foreach (ServiceSession service in Services) if (service.IsRunning) active.Add(service);
+            foreach (ServiceSession service in active.Count > 0 ? active : new List<ServiceSession>(Services)) service.Log("[ENGINE] " + line);
+        }
         private void Publish()
         {
             SortedSet<string> domains = new SortedSet<string>(StringComparer.Ordinal);
@@ -271,6 +279,11 @@ namespace DiscordDpiApp
                 return;
             }
             lock (completions) while (completions.Count > 0) completions.Dequeue()();
+            if (closing && reopen && !backend.IsRunning)
+            {
+                closing = false; reopen = false;
+                foreach (ServiceSession service in Services) if (service.StateKey == "Stopping") { service.Log("The engine stopped. This service is detached."); service.State("Stopped"); }
+            }
             if (closing) return;
             foreach (ServiceSession service in Services)
             {
@@ -368,9 +381,15 @@ namespace DiscordDpiApp
             }
             catch (Exception exception) { log("General DNS-over-HTTPS check failed: " + exception.Message); return false; }
         }
-        public void Stop()
+        /// <summary>Stops every service and the engine like Stop, but services can start again once the engine has exited.</summary>
+        public void StopEngine()
         {
             if (closing) return;
+            Stop(); reopen = true;
+        }
+        public void Stop()
+        {
+            if (closing) { reopen = false; return; } // A final stop wins over a pending StopEngine.
             closing = true;
             foreach (ServiceSession service in Services)
             {

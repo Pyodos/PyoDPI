@@ -85,11 +85,12 @@ namespace DiscordDpiApp
         }
 
         /// <summary>
-        /// Stops this application's leftover packet workers, then stops and unregisters WinDivert services.
+        /// Stops this application's leftover packet workers and stops loaded WinDivert services without
+        /// unregistering them; deleting a registration is left to WinDivert_Temizle.bat.
         /// Services of other programs are only touched when <paramref name="includeForeign"/> is true.
-        /// Returns the names of foreign services that were skipped.
+        /// Returns the foreign services that were skipped.
         /// </summary>
-        internal static List<string> ForceCleanup(bool includeForeign)
+        internal static List<string> StopDrivers(bool includeForeign)
         {
             string[] roots = ApplicationRoots();
             foreach (string processName in new[] { "goodbyedpi", "goodbyedpi-live" })
@@ -107,7 +108,7 @@ namespace DiscordDpiApp
                 string image = ImagePath(name);
                 if (image == null) continue;
                 if (!includeForeign && !BelongsToApplication(image, roots)) { skipped.Add(name + ": " + image); continue; }
-                StopAndDelete(name);
+                try { StopService(name); } catch (InvalidOperationException) { } // Still in use; the caller reports what stays loaded.
             }
             return skipped;
         }
@@ -134,7 +135,7 @@ namespace DiscordDpiApp
                 StopAndDelete(name, library);
             }
         }
-        private static void StopAndDelete(string name, string library = null)
+        private static void StopService(string name)
         {
             try
             {
@@ -151,7 +152,11 @@ namespace DiscordDpiApp
                 // WinDivert can delete its registration as soon as the driver stops.
                 if (ImagePath(name) != null) throw;
             }
-            catch (System.ServiceProcess.TimeoutException) { } // Still in use: delete the registration so it unloads when released.
+            catch (System.ServiceProcess.TimeoutException) { } // Still in use: it unloads when its last handle closes.
+        }
+        private static void StopAndDelete(string name, string library)
+        {
+            StopService(name);
             string image = ImagePath(name);
             if (image == null || (library != null && !Owns(library, image))) return;
             IntPtr manager = OpenSCManager(null, null, 1);

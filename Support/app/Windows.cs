@@ -12,12 +12,15 @@ namespace DiscordDpiApp
         protected readonly Panel Content;
         private readonly Label caption;
         private readonly Image captionArtwork;
+        private readonly Panel bar;
+        private readonly CaptionButton[] captionButtons;
+        private Color frameColor = Color.FromArgb(105, 105, 105);
         public DarkWindow()
         {
             FormBorderStyle = FormBorderStyle.None;
             Padding = new Padding(2);
             Content = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Background };
-            Panel bar = new Panel { Name = "WindowCaption", Dock = DockStyle.Top, Height = 36, BackColor = Color.Black };
+            bar = new Panel { Name = "WindowCaption", Dock = DockStyle.Top, Height = 36, BackColor = Color.Black };
             caption = new Label { Dock = DockStyle.Fill, ForeColor = Color.White, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9), Padding = new Padding(4, 0, 0, 0) };
             captionArtwork = Assets.LoadArtwork();
             PictureBox icon = new PictureBox { Dock = DockStyle.Left, Width = 30, Image = captionArtwork, SizeMode = PictureBoxSizeMode.Zoom, Padding = new Padding(7, 10, 1, 10) };
@@ -29,6 +32,7 @@ namespace DiscordDpiApp
             maximize.Click += delegate { ToggleMaximize(); };
             close.Click += delegate { Close(); };
             actions.Controls.Add(minimize); actions.Controls.Add(maximize); actions.Controls.Add(close);
+            captionButtons = new[] { minimize, maximize, close };
             MouseEventHandler drag = delegate(object sender, MouseEventArgs args)
             {
                 if (args.Button == MouseButtons.Left && args.Clicks == 1) { ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); }
@@ -43,11 +47,18 @@ namespace DiscordDpiApp
             MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
             WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
         }
+        /// <summary>Lets a themed window recolor the caption bar, its buttons and the outer frame.</summary>
+        protected void SetChrome(Color background, Color ink, Color hover, Color frame)
+        {
+            bar.BackColor = background; caption.ForeColor = ink; frameColor = frame;
+            foreach (CaptionButton button in captionButtons) { button.Normal = background; button.Hover = hover; button.Ink = ink; button.Invalidate(); }
+            Invalidate();
+        }
         protected override void OnTextChanged(EventArgs args) { base.OnTextChanged(args); if (caption != null) caption.Text = Text; }
         protected override void OnPaint(PaintEventArgs args)
         {
             base.OnPaint(args);
-            using (Pen frame = new Pen(Color.FromArgb(105, 105, 105)))
+            using (Pen frame = new Pen(frameColor))
             {
                 args.Graphics.DrawRectangle(frame, 0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
                 args.Graphics.DrawRectangle(frame, 1, 1, ClientSize.Width - 3, ClientSize.Height - 3);
@@ -71,6 +82,9 @@ namespace DiscordDpiApp
     {
         private readonly string action;
         private bool hover;
+        internal Color Normal = Color.FromArgb(50, 50, 50);
+        internal Color Hover = Color.FromArgb(80, 80, 80);
+        internal Color Ink = Color.White;
         public CaptionButton(string name)
         {
             action = name; Name = "Window" + name; Size = new Size(46, 36); Margin = Padding.Empty;
@@ -80,9 +94,9 @@ namespace DiscordDpiApp
         protected override void OnMouseLeave(EventArgs args) { base.OnMouseLeave(args); hover = false; Invalidate(); }
         protected override void OnPaint(PaintEventArgs args)
         {
-            args.Graphics.Clear(hover ? (action == "Close" ? Color.FromArgb(180, 40, 40) : Color.FromArgb(80, 80, 80)) : Color.FromArgb(50, 50, 50));
+            args.Graphics.Clear(hover ? (action == "Close" ? Color.FromArgb(196, 43, 28) : Hover) : Normal);
             int x = Width / 2, y = Height / 2;
-            using (Pen pen = new Pen(Color.White))
+            using (Pen pen = new Pen(hover && action == "Close" ? Color.White : Ink))
             {
                 if (action == "Minimize") args.Graphics.DrawLine(pen, x - 5, y + 3, x + 5, y + 3);
                 else if (action == "Maximize") args.Graphics.DrawRectangle(pen, x - 4, y - 4, 8, 8);

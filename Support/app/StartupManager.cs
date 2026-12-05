@@ -528,7 +528,7 @@ namespace DiscordDpiApp
             }
         }
 
-        private static bool MatchesCurrentUser(string userId, string sid)
+        internal static bool MatchesCurrentUser(string userId, string sid)
         {
             if (string.IsNullOrEmpty(userId))
             {
@@ -536,14 +536,20 @@ namespace DiscordDpiApp
             }
 
             string value = userId.Trim();
-            if (string.Equals(value, sid, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(value, sid, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, GetCurrentAccountName(), StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
 
-            // The scheduler may surface the principal as DOMAIN\user instead of
-            // the SID; both forms identify the same current user.
-            return string.Equals(value, GetCurrentAccountName(), StringComparison.OrdinalIgnoreCase);
+            // The scheduler often reports a local principal as a bare user name ("user"),
+            // so resolve whatever form it gives back to a SID before comparing.
+            try
+            {
+                return string.Equals(new NTAccount(value).Translate(typeof(SecurityIdentifier)).Value, sid, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (IdentityNotMappedException) { return false; }
+            catch (SystemException) { return false; }
         }
 
         private static bool HasExpectedAction(dynamic definition, string expectedPath) { return HasAction(definition, expectedPath, StartupArgument); }

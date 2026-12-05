@@ -111,6 +111,7 @@ namespace DiscordDpiApp
             Check(rejected, "Startup manager rejects relative executable paths");
             string sid = StartupManager.GetCurrentUserSid();
             Check(StartupManager.BuildTaskName(sid) == "DiscordDPI-" + sid, "Startup task identity is scoped to the current Windows user");
+            Check(StartupManager.MatchesCurrentUser(Environment.UserName, sid) && StartupManager.MatchesCurrentUser(sid, sid) && !StartupManager.MatchesCurrentUser("NT AUTHORITY\\SYSTEM", sid), "A task principal reported as a bare user name is recognised as the current user");
             bool actualState = new StartupManager(Assembly.GetExecutingAssembly().Location).IsEnabled();
             Check(actualState == true || actualState == false, "Actual Task Scheduler lookup completes without creating or modifying tasks");
             dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));

@@ -21,7 +21,6 @@ $files = @(
     "discord_recalibrate.cmd",
     "DiscorDPI_Uninstall.cmd",
     "WinDivert_Temizle.bat",
-    "lib\windivert_cleanup.ps1",
     "lib\discord_tray_session.ps1",
     "lib\discord_tray.ps1",
     "lib\discord_tray.cs",

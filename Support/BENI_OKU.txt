@@ -4,6 +4,10 @@ Discord Smart Bypass - Kullanim Kilavuzu
 Bu paket Windows'ta Discord erisim sorunlarini GoodbyeDPI, WinDivert ve
 uygulamanin yonettigi hosts blogu ile asmayi amaclar. VPN degildir.
 
+0) DiscordDPI.exe
+   - Uygulama surumu; tek basina calisir. Start, Console ve Settings sekmeleri vardir.
+   - Asagidaki .cmd dosyalari ayni isi yapan eski betik surumudur.
+
 1) discord_smart.cmd
    - Normal kullanim icin bunu calistirin.
    - Ilk kullanimda 12 stratejiyi Discord API, updater ve CDN uzerinde test eder.
@@ -30,7 +34,8 @@ uygulamanin yonettigi hosts blogu ile asmayi amaclar. VPN degildir.
    - Takili kalan, bu pakete ait GoodbyeDPI islemini ve WinDivert kaydini temizler.
    - Baska bir programa ait WinDivert bulunursa yolunu gosterir; yalnizca
      "E" cevabiyla durdurur. Surucu hala yukluyse Windows'u yeniden baslatin.
-   - Ayni islem DiscordDPI.exe icindeki "Surucuyu temizle" dugmesiyle de yapilir.
+   - DiscordDPI.exe icindeki "Surucuyu kapat" dugmesi surucuyu yalnizca kapatir;
+     kaydi silmek icin bu dosyayi kullanin.
 
 Guvenlik notlari
 ----------------
