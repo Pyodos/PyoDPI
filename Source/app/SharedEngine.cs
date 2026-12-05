@@ -117,6 +117,7 @@ namespace DiscordDpiApp
             Verify(Path.Combine(binaries, "goodbyedpi-live.exe"), hashes[architecture]);
             Verify(Path.Combine(binaries, "WinDivert.dll"), architecture == "x86_64" ? "6110BFA44667405179C3E15E12AF1B62037E447ED59B054B19042032995E6C7E" : "625FFDD95BFABFF32D0E8A95BEABCD303C01C8BBA73B90402D4E84D6E15DD8E5");
             Verify(Path.Combine(binaries, Environment.Is64BitOperatingSystem ? "WinDivert64.sys" : "WinDivert32.sys"), Environment.Is64BitOperatingSystem ? "E69B5BA3F0CD6CFB2983E442636E7F0B342B61B15264B0328317D4559C82CF50" : "29CA5CEB59C9C6993A349E82B1FD46078E6F8A302764153AB84FA22E382FCDCA");
+            File.Delete(policyPath + ".stop"); // The previous worker's stop request would end this worker at once.
             ProcessStartInfo start = new ProcessStartInfo(Path.Combine(binaries, "goodbyedpi-live.exe"), StrategyArguments() + " --blacklist " + Engine.Quote(policyPath));
             start.WorkingDirectory = binaries; start.UseShellExecute = false; start.CreateNoWindow = true; start.WindowStyle = ProcessWindowStyle.Hidden;
             start.RedirectStandardOutput = true; start.RedirectStandardError = true;

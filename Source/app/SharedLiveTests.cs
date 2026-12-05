@@ -57,6 +57,13 @@ namespace DiscordDpiApp
                 manager.Discord.Stop(); Await(manager, delegate { return manager.Discord.StateKey == "Stopped"; });
                 if (!manager.IsRunning || manager.ProcessId != pid) throw new InvalidOperationException("An empty service selection stopped the shared worker.");
                 checks.Add("PASS: Empty policy keeps the shared worker idle in the same process");
+                manager.Discord.Start(false); Await(manager, delegate { return manager.Discord.StateKey == "Running"; });
+                manager.StopEngine(); Await(manager, delegate { return !manager.IsRunning && manager.Discord.StateKey == "Stopped"; });
+                manager.Discord.Start(false); Await(manager, delegate { return manager.Discord.StateKey == "Running"; });
+                int restarted = manager.ProcessId;
+                for (DateTime settle = DateTime.UtcNow.AddSeconds(3); DateTime.UtcNow < settle; Thread.Sleep(50)) manager.Poll();
+                if (!manager.IsRunning || manager.ProcessId != restarted || manager.Discord.StateKey != "Running") throw new InvalidOperationException("The worker started after closing the driver did not stay running.");
+                checks.Add("PASS: After closing the driver, Discord restarts on a new worker that stays running, PID " + restarted);
                 manager.Stop(); Await(manager, delegate { return !manager.IsRunning; });
                 checks.Add("PASS: Owned worker completed cooperative shutdown");
                 if (DriverOwnership.ImagePath("WinDivert") != null || DriverOwnership.ImagePath("WinDivert14") != null) throw new InvalidOperationException("An owned driver registration remained after shutdown.");
