@@ -64,3 +64,16 @@ BoardCovered=Genel Web kapsamında
 Retry=Tekrar dene
 NoUacEnable=UAC sorusu olmadan aç
 NoUacDisable=UAC sorusunu geri getir
+CleanDriver=Sürücüyü temizle
+DriverNone=WinDivert: yüklü değil
+DriverRegistered=WinDivert: kayıtlı, çekirdekte yüklü değil
+DriverOwned=WinDivert: çekirdekte yüklü (bu uygulama)
+DriverForeign=WinDivert: çekirdekte yüklü (başka program)
+DriverUnknown=WinDivert: durum okunamadı
+DriverForeignConfirm=Bu WinDivert kaydı başka bir programa ait:
+{0}
+
+Durdurmak o programın ağ bağlantısını keser. Yine de durdurulup kaydı silinsin mi?
+DriverCleaned=Temizlik tamamlandı. Çekirdekte yüklü WinDivert kalmadı.
+DriverForeignKept=Bu uygulamanın sürücüsü temizlendi. Başka programa ait kayıt korundu.
+DriverStillLoaded=Kayıt silindi ama sürücü hâlâ çekirdekte yüklü. Onu kullanan program kapanınca veya Windows yeniden başlatılınca kalkar.

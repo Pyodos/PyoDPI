@@ -65,6 +65,7 @@ PASS: Startup executable path comparison ignores letter case
 PASS: Startup state rejects additional unexpected arguments
 PASS: Launch task is elevated, on demand only and separately owned
 PASS: A launch task is never mistaken for the startup task
+PASS: Driver ownership matches only this application's folders
 PASS: Installed copy lives under Program Files
 PASS: Real hidden PowerShell worker completes the GUI event handshake
 PASS: Real hidden worker stops without killing the process

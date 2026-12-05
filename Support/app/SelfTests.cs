@@ -1,4 +1,5 @@
 using System;
+using System.Security.Principal;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -146,6 +147,17 @@ namespace DiscordDpiApp
                     Check(!(bool)marker.Invoke(null, new object[] { launchDefinition, sid }), "A launch task is never mistaken for the startup task");
                 }
                 finally { Marshal.FinalReleaseComObject((object)launchDefinition); }
+                string[] roots = { @"C:\Program Files\DiscordDPI", @"C:\Users\Test\AppData\Local\DiscordDPI" };
+                Check(DriverOwnership.NormalizeDriverPath(@"\??\C:\Program Files\DiscordDPI\engine\AB\x86_64\WinDivert64.sys") == @"C:\Program Files\DiscordDPI\engine\AB\x86_64\WinDivert64.sys" &&
+                    DriverOwnership.BelongsToApplication(@"C:\program files\discorddpi\engine\x86_64\WinDivert64.sys", roots) &&
+                    !DriverOwnership.BelongsToApplication(@"C:\Program Files\DiscordDPI-Other\WinDivert64.sys", roots) &&
+                    !DriverOwnership.BelongsToApplication(@"C:\Tools\VPN\WinDivert64.sys", roots) && !DriverOwnership.BelongsToApplication(null, roots),
+                    "Driver ownership matches only this application's folders");
+                if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+                {
+                    string foreign; string state = DriverOwnership.Describe(out foreign);
+                    Check(Array.IndexOf(new[] { "None", "Registered", "Owned", "Foreign" }, state) >= 0, "Live kernel driver inspection completes read-only: " + state);
+                }
                 Check(Installer.IsInstalledCopy(Installer.Executable.ToUpperInvariant()) && !Installer.IsInstalledCopy(Assembly.GetExecutingAssembly().Location) &&
                     Installer.Executable.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), StringComparison.OrdinalIgnoreCase), "Installed copy lives under Program Files");
                 // NewTask constructs an in-memory definition; no scheduled task is registered.

@@ -25,6 +25,13 @@ uygulamanin yonettigi hosts blogu ile asmayi amaclar. VPN degildir.
      dokunmaz.
    - Pakete ait dosyalari siler; klasorde yabanci dosya varsa klasoru korur.
 
+4) WinDivert_Temizle.bat
+   - Cekirdekte yuklu WinDivert surucusunu ve hizmet kaydini gosterir.
+   - Takili kalan, bu pakete ait GoodbyeDPI islemini ve WinDivert kaydini temizler.
+   - Baska bir programa ait WinDivert bulunursa yolunu gosterir; yalnizca
+     "E" cevabiyla durdurur. Surucu hala yukluyse Windows'u yeniden baslatin.
+   - Ayni islem DiscordDPI.exe icindeki "Surucuyu temizle" dugmesiyle de yapilir.
+
 Guvenlik notlari
 ----------------
 - Betikler yonetici izni ister; cunku Windows hosts dosyasi ve WinDivert

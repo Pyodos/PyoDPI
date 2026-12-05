@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -149,6 +150,10 @@ namespace DiscordDpiApp
         private readonly IStartupManager startup;
         private readonly IStartupManager launch;
         private readonly Button launchToggle;
+        private readonly Button cleanDriver;
+        private readonly bool inspectDriver;
+        private string driverText = "";
+        private int driverTicks;
         private readonly bool automatic;
         private readonly bool hidden;
         private readonly System.Threading.EventWaitHandle showRequest;
@@ -169,8 +174,9 @@ namespace DiscordDpiApp
         internal readonly ServicePanel DiscordPanel;
         internal readonly ServicePanel RobloxPanel;
         internal readonly ServicePanel GeneralPanel;
-        public ServicesWindow(SharedEngineManager worker, IStartupManager startupManager, bool startAutomatically, bool launchHidden, System.Threading.EventWaitHandle request, IStartupManager launchManager = null)
+        public ServicesWindow(SharedEngineManager worker, IStartupManager startupManager, bool startAutomatically, bool launchHidden, System.Threading.EventWaitHandle request, IStartupManager launchManager = null, bool showDriver = false)
         {
+            inspectDriver = showDriver;
             manager = worker; startup = startupManager; launch = launchManager; automatic = startAutomatically; hidden = launchHidden; showRequest = request;
             icon = Assets.LoadIcon(); Icon = icon; Text = Texts.Get("HubTitle"); Font = new Font("Segoe UI", 10);
             if (hidden) { Opacity = 0; ShowInTaskbar = false; }
@@ -185,7 +191,10 @@ namespace DiscordDpiApp
             title = Theme.Label(Texts.Get("ServiceBoard"), 23, Color.Empty); title.Location = new Point(0, 0);
             engineState = Theme.Label(manager.IsRunning ? Texts.Get(manager.GeneralCoverage ? "SharedGeneral" : "SharedRunning") + " | PID " + manager.ProcessId : Texts.Get("SharedIdle"), 10, Theme.Muted); engineState.Location = new Point(2, 43);
             DarkTheme = new CheckBox { Text = Texts.Get("DarkTheme"), Dock = DockStyle.Right, Width = 118, TextAlign = ContentAlignment.MiddleLeft };
-            header.Controls.Add(title); header.Controls.Add(engineState); header.Controls.Add(DarkTheme);
+            cleanDriver = Theme.Button("CleanDriver", 190); cleanDriver.Dock = DockStyle.Right; cleanDriver.Visible = inspectDriver;
+            cleanDriver.Click += delegate { CleanDriver(); };
+            engineState.AutoSize = false; engineState.Size = new Size(560, 24);
+            header.Controls.Add(title); header.Controls.Add(engineState); header.Controls.Add(DarkTheme); header.Controls.Add(cleanDriver);
             Tabs = new DarkTabs { Dock = DockStyle.Fill, DrawMode = TabDrawMode.OwnerDrawFixed, ItemSize = new Size(155, 36), SizeMode = TabSizeMode.Fixed, AccessibleName = "Service tabs" };
             Tabs.DrawItem += delegate(object sender, DrawItemEventArgs args)
             {
@@ -234,7 +243,9 @@ namespace DiscordDpiApp
                 try { manager.Poll(); } catch (Exception exception) { foreach (ServiceSession service in manager.Services) service.Log(exception.Message); }
                 DiscordPanel.SetCovered(manager.GeneralCoverage); RobloxPanel.SetCovered(manager.GeneralCoverage);
                 DiscordPanel.RefreshLog(); RobloxPanel.RefreshLog(); GeneralPanel.RefreshLog();
-                string engineText = manager.IsRunning ? Texts.Get(manager.GeneralCoverage ? "SharedGeneral" : "SharedRunning") + " | PID " + manager.ProcessId : Texts.Get("SharedIdle");
+                if (inspectDriver && driverTicks-- <= 0) { driverTicks = 10; RefreshDriver(); }
+                cleanDriver.Enabled = !manager.IsRunning;
+                string engineText = (manager.IsRunning ? Texts.Get(manager.GeneralCoverage ? "SharedGeneral" : "SharedRunning") + " | PID " + manager.ProcessId : Texts.Get("SharedIdle")) + driverText;
                 if (engineState.Text != engineText) engineState.Text = engineText;
                 if (showRequest != null && showRequest.WaitOne(0)) RestoreWindow();
                 if (exiting && !manager.IsRunning) Close();
@@ -250,6 +261,7 @@ namespace DiscordDpiApp
             BoardColors.StyleButton(enable, dark);
             BoardColors.StyleButton(disable, dark);
             BoardColors.StyleButton(launchToggle, dark);
+            BoardColors.StyleButton(cleanDriver, dark);
             DiscordPanel.SetTheme(dark); RobloxPanel.SetTheme(dark); GeneralPanel.SetTheme(dark);
             Tabs.Invalidate();
         }
@@ -265,6 +277,29 @@ namespace DiscordDpiApp
             if (launch == null) return;
             try { launchToggle.Text = Texts.Get(launch.IsEnabled() ? "NoUacDisable" : "NoUacEnable"); launchToggle.Enabled = true; }
             catch (Exception exception) { launchToggle.Enabled = false; manager.Discord.Log("[LAUNCH] " + exception.Message); }
+        }
+        private void RefreshDriver()
+        {
+            string foreign, state;
+            try { state = DriverOwnership.Describe(out foreign); }
+            catch (Exception) { state = "Unknown"; }
+            driverText = " | " + Texts.Get("Driver" + state);
+        }
+        private void CleanDriver()
+        {
+            if (manager.IsRunning) return; // The button is disabled while the shared engine runs.
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                List<string> skipped = DriverOwnership.ForceCleanup(false);
+                bool confirmed = skipped.Count > 0 && MessageBox.Show(this, String.Format(Texts.Get("DriverForeignConfirm"), String.Join("\n", skipped.ToArray())), Texts.Get("CleanDriver"),
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                if (confirmed) DriverOwnership.ForceCleanup(true);
+                string foreign; string state = DriverOwnership.Describe(out foreign);
+                MessageBox.Show(this, Texts.Get(state == "None" ? "DriverCleaned" : skipped.Count > 0 && !confirmed ? "DriverForeignKept" : "DriverStillLoaded"), Texts.Get("CleanDriver"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception exception) { MessageBox.Show(this, exception.Message, Texts.Get("Error"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
+            finally { Cursor = Cursors.Default; driverTicks = 0; }
         }
         private void ChangeLaunch()
         {

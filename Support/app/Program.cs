@@ -69,7 +69,7 @@ namespace DiscordDpiApp
                             if (!File.Exists(newStrategy) && File.Exists(oldStrategy)) File.Copy(oldStrategy, newStrategy, false);
                             string hostsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "drivers", "etc", "hosts");
                             using (SharedEngineManager engine = new SharedEngineManager(new NativeRuntimeBackend(engineDirectory, data), true, new ServiceDns(hostsPath), data))
-                            using (ServicesWindow window = new ServicesWindow(engine, new StartupManager(self), true, startupLaunch, show, Installer.IsInstalledCopy(self) ? new StartupManager(self, true) : null)) Application.Run(window);
+                            using (ServicesWindow window = new ServicesWindow(engine, new StartupManager(self), true, startupLaunch, show, Installer.IsInstalledCopy(self) ? new StartupManager(self, true) : null, true)) Application.Run(window);
                         }
                     }
                     finally { mutex.ReleaseMutex(); }
