@@ -2,9 +2,8 @@ $ErrorActionPreference = "Stop"
 
 $commonPath = Join-Path $PSScriptRoot "discord_common.ps1"
 $mainPath = Join-Path $PSScriptRoot "discord_smart.ps1"
-$uninstallPath = Join-Path $PSScriptRoot "uninstall.ps1"
 
-foreach ($path in @($commonPath, $mainPath, $uninstallPath)) {
+foreach ($path in @($commonPath, $mainPath)) {
     $tokens = $null
     $parseErrors = $null
     [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
@@ -209,33 +208,10 @@ finally {
     Remove-Item -LiteralPath $testDirectory -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# Baslaticilar hem UAC hem de ana PowerShell cikis kodunu denetlemeli.
-foreach ($launcherName in @("discord_smart.cmd", "discord_recalibrate.cmd")) {
-    $launcherPath = Join-Path (Split-Path $PSScriptRoot) $launcherName
-    $launcherText = Get-Content -LiteralPath $launcherPath -Raw
-    $errorChecks = [regex]::Matches($launcherText, "IF (?:%ERRORLEVEL% NEQ 0|ERRORLEVEL 1)").Count
-    if ($errorChecks -lt 2) { throw "$launcherName hata kontrolleri eksik." }
-}
-
-$uninstallText = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) "DiscorDPI_Uninstall.cmd") -Raw
-Assert-True ($uninstallText -notmatch "rmdir /s /q") "Eski genis kapsamli CMD kaldiricisi hala kullaniliyor."
-
-$uninstallSource = Get-Content -LiteralPath $uninstallPath -Raw
 $mainSource = Get-Content -LiteralPath $mainPath -Raw
 $domainSource = Get-Content -LiteralPath (Join-Path $PSScriptRoot "discord_domains.txt")
 Assert-True ($domainSource -contains "updates.discord.com") "The updater domain is missing from the GoodbyeDPI blacklist."
 Assert-True ($mainSource -notmatch '\$env:(TEMP|TMP)') "The main launcher still depends directly on TEMP or TMP."
-Assert-True ($uninstallSource -notmatch '\$env:(TEMP|TMP)') "The uninstaller still depends directly on TEMP or TMP."
-Assert-True ($uninstallSource -match 'Get-WritableRuntimeDirectory') "The uninstaller does not use the safe runtime-directory resolver."
-$cleanupMatch = [regex]::Match($uninstallSource, '(?s)\$cleanupSource\s*=\s*@''\r?\n(.*?)\r?\n''@')
-Assert-True $cleanupMatch.Success "Gecikmeli kaldirma betigi bulunamadi."
-$cleanupTokens = $null
-$cleanupErrors = $null
-[void][System.Management.Automation.Language.Parser]::ParseInput(
-    $cleanupMatch.Groups[1].Value, [ref]$cleanupTokens, [ref]$cleanupErrors
-)
-Assert-True ($cleanupErrors.Count -eq 0) "Gecikmeli kaldirma betiginde sozdizimi hatasi var."
-
 Assert-True ((Get-Median @(10, 100, 20)) -eq 20) "Tek sayili medyan hesabi yanlis."
 Assert-True ((Get-Median @(10, 20, 30, 40)) -eq 25) "Cift sayili medyan hesabi yanlis."
 
@@ -360,31 +336,4 @@ finally {
     Remove-Item -LiteralPath $versionTestRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 
-# Gecikmeli kaldirici paket dosyalarini silmeli, yabanci dosyayi korumali.
-$cleanupTestRoot = Join-Path $PSScriptRoot ("discord cleanup test {0}" -f [guid]::NewGuid().ToString("N"))
-$cleanupTestScript = Join-Path $PSScriptRoot ("discord cleanup test {0}.ps1" -f [guid]::NewGuid().ToString("N"))
-try {
-    New-Item -ItemType Directory -Path (Join-Path $cleanupTestRoot "lib") -Force | Out-Null
-    New-Item -ItemType File -Path (Join-Path $cleanupTestRoot "lib\owned.bin") -Force | Out-Null
-    foreach ($name in @("README.txt", "discord_smart.cmd", "discord_recalibrate.cmd", "DiscorDPI_Uninstall.cmd", "foreign.txt")) {
-        New-Item -ItemType File -Path (Join-Path $cleanupTestRoot $name) -Force | Out-Null
-    }
-    [System.IO.File]::WriteAllText($cleanupTestScript, $cleanupMatch.Groups[1].Value)
-    $cleanupArguments = @(
-        "-NoProfile", "-ExecutionPolicy", "Bypass",
-        "-File", "`"$cleanupTestScript`"",
-        "-ParentId", "2147483647",
-        "-PackageRoot", "`"$cleanupTestRoot`""
-    )
-    $cleanupProcess = Start-Process -FilePath "powershell.exe" -ArgumentList $cleanupArguments -Wait -PassThru
-    Assert-True ($cleanupProcess.ExitCode -eq 0) "Gecikmeli kaldirici alt sureci hata verdi."
-    Assert-True (-not (Test-Path -LiteralPath (Join-Path $cleanupTestRoot "lib"))) "Kaldirici lib klasorunu silmedi."
-    Assert-True (Test-Path -LiteralPath (Join-Path $cleanupTestRoot "foreign.txt")) "Kaldirici yabanci dosyayi sildi."
-    Assert-True (Test-Path -LiteralPath $cleanupTestRoot) "Kaldirici yabanci dosya varken ana klasoru sildi."
-}
-finally {
-    Remove-Item -LiteralPath $cleanupTestScript -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $cleanupTestRoot -Recurse -Force -ErrorAction SilentlyContinue
-}
-
-Write-Host "PASS: syntax, portable runtime fallback, binary integrity, driver ownership, calibration, hosts management, uninstall and launchers."
+Write-Host "PASS: syntax, portable runtime fallback, binary integrity, driver ownership, calibration, and hosts management."

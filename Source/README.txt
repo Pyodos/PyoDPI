@@ -20,9 +20,8 @@ Repository layout
   Source\native\        C source of the GoodbyeDPI runtime-policy and DNS
                         bridge extension.
   Source\lib\           Engine payload: patched goodbyedpi-live.exe, WinDivert
-                        files and the older script version's PowerShell files.
-  Source\lib\docs\      Script version docs and binary sources/hashes.
-  Source\*.cmd          Older script-only version (terminal + tray).
+                        files and the PowerShell engine scripts.
+  Source\lib\docs\      Engine notes and binary sources/hashes.
   Source\tools\         Build, release, verification and test scripts.
   Source\validation\    Self-test reports and UI preview images.
   SHARED_ENGINE.txt     Technical notes on the shared engine.

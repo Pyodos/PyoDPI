@@ -80,22 +80,10 @@ Starting Discord
 - The app waits up to 15 seconds for the Discord process to actually appear.
 - No success message is written before the start is verified.
 
-Uninstall
----------
-DiscorDPI_Uninstall.cmd opens lib\uninstall.ps1 as administrator. The
-uninstaller:
-
-1. Closes only this package's GoodbyeDPI process.
-2. Removes only this package's stopped WinDivert service entry.
-3. Removes only the marked hosts block and flushes the DNS cache.
-4. Deletes this package's lib folder and its four root files.
-5. Keeps other files or folders in the package folder, and the folder itself.
-
 Files
 -----
 - discord_smart.ps1: main flow, DNS lookup, calibration and Discord start
 - discord_common.ps1: scoped process/driver and safe hosts helpers
-- uninstall.ps1: safe uninstall
 - discord_domains.txt: GoodbyeDPI domain list
 - discord_strategy.json: this PC's calibration result
 - discord_log.txt: run log
