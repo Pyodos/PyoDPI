@@ -37,7 +37,7 @@ public static class DiscordSmartConsole {
 '@
     $window = [DiscordSmartConsole]::GetConsoleWindow()
     if ($window -eq [IntPtr]::Zero -or -not [DiscordSmartConsole]::IsWindowVisible($window)) {
-        throw "A classic console window is required. Start the application using discord_smart.cmd or discord_recalibrate.cmd."
+        throw "A classic console window is required. Start the application with PyoDPI.exe."
     }
     $stopName = "Local\DiscordSmartStop-$PID"
     $readyName = "Local\DiscordSmartReady-$PID"
