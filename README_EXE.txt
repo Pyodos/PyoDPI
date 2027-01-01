@@ -3,12 +3,17 @@ PyoDPI - Discord, Roblox and General Web DPI helper
 
 Files
 - PyoDPI.exe            The application (English and Turkish interface).
+- engine\               The packet engine and the signed WinDivert driver.
+                        Keep this folder next to PyoDPI.exe.
 - WinDivert_Clear.bat   Stops and unregisters a stuck WinDivert driver.
 - Source\               Source code, engine files, build tools and license
                         (only in the GitHub repository, not needed to run).
 
 Requirements: Windows 10/11 (64-bit or 32-bit, not ARM), .NET Framework 4.8,
 administrator rights on first start.
+
+0. Extract the whole ZIP to a folder first. PyoDPI.exe does not start from
+   inside the ZIP preview, because it needs the engine folder.
 
 1. Open PyoDPI.exe and accept the administrator prompt. On the first
    elevated start the app copies itself to C:\Program Files\PyoDPI and runs
@@ -42,7 +47,16 @@ administrator rights on first start.
    guaranteed to open in General Web. Do not run another GoodbyeDPI/WinDivert
    tool at the same time.
 
-8. Data and per-service logs: %LOCALAPPDATA%\PyoDPI\data
+8. If a service shows a warning, the app tries its other settings by itself
+   (about a minute) and keeps the one that works on your network. "Check"
+   starts a new search. The card and the Console tab name the reason of an
+   error, for example a driver blocked by a security program.
+
+9. Antivirus: the app and its engine are not code-signed, so an antivirus can
+   report them by mistake. Compare your download with the SHA-256 values on the
+   release page. If they differ, do not run the file.
+
+10. Data and per-service logs: %LOCALAPPDATA%\PyoDPI\data
    To remove: turn off the two settings, choose "Close app", then delete
    C:\Program Files\PyoDPI and this EXE.
 

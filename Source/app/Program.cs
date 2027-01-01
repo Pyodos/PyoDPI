@@ -9,9 +9,11 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("PyoDPI")]
 [assembly: AssemblyProduct("PyoDPI")]
-[assembly: AssemblyDescription("PyoDPI desktop controller")]
-[assembly: AssemblyVersion("1.1.1.0")]
-[assembly: AssemblyFileVersion("1.1.1.0")]
+[assembly: AssemblyDescription("PyoDPI - Discord, Roblox and web DPI helper")]
+[assembly: AssemblyCompany("Pyodos")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Pyodos. GPL-3.0. https://github.com/Pyodos/PyoDPI")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace DiscordDpiApp
 {
@@ -32,6 +34,7 @@ namespace DiscordDpiApp
             {
                 WindowsIdentity identity = WindowsIdentity.GetCurrent();
                 string self = Assembly.GetExecutingAssembly().Location;
+                string package = Path.Combine(Path.GetDirectoryName(self), "engine");
                 if (!new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator))
                 {
                     // The user's "open without UAC prompt" setting is the launch task itself; it only starts the protected installed copy.
@@ -43,7 +46,8 @@ namespace DiscordDpiApp
                 if (!Installer.IsInstalledCopy(self))
                 {
                     bool installed;
-                    try { installed = Installer.Install(self); }
+                    try { Assets.InstallEngine(package, Installer.Directory); installed = Installer.Install(self); }
+                    catch (InvalidDataException) { throw; } // Engine files are missing next to the EXE: an older installed copy must not start silently.
                     catch (Exception) { installed = false; }
                     if (installed || File.Exists(Installer.Executable))
                     {
@@ -66,7 +70,8 @@ namespace DiscordDpiApp
                         using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\DiscordDpiShow-" + suffix))
                         {
                             if (Installer.IsInstalledCopy(self)) MigrateFromDiscordDpi();
-                            string engineDirectory = Assets.ExtractEngine(Installer.IsInstalledCopy(self) ? Installer.Directory : Assets.DataRoot);
+                            string engineDirectory = Assets.InstallEngine(package, Installer.IsInstalledCopy(self) ? Installer.Directory : Assets.DataRoot);
+                            Assets.RemoveOldEngines(engineDirectory);
                             string data = Path.Combine(Assets.DataRoot, "data"); Directory.CreateDirectory(data);
                             string oldStrategy = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "lib", "discord_strategy.json");
                             if (!File.Exists(oldStrategy)) oldStrategy = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "Support", "lib", "discord_strategy.json");

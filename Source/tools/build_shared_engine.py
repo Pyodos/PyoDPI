@@ -13,7 +13,7 @@ UPSTREAM = BUILD / "source" / "GoodbyeDPI-0.2.3rc3"
 SOURCE = BUILD / "patched"
 SOURCE.mkdir(exist_ok=True)
 shutil.copytree(UPSTREAM / "src", SOURCE, dirs_exist_ok=True)
-for name in ("runtime_policy.c", "runtime_policy.h", "general_dns.c", "general_dns.h"):
+for name in ("runtime_policy.c", "runtime_policy.h", "general_dns.c", "general_dns.h", "version.rc"):
     shutil.copyfile(ROOT / "native" / name, SOURCE / name)
 
 def replace_once(path, before, after):
@@ -30,7 +30,11 @@ replace_once(blacklist, 'int blackwhitelist_check_hostname(const char *host_addr
              'int blackwhitelist_check_hostname(const char *host_addr, size_t host_len) {\n    if (runtime_policy_enabled()) return runtime_policy_check(host_addr, host_len);')
 main = SOURCE / "goodbyedpi.c"
 replace_once(main, '#include "blackwhitelist.h"', '#include "blackwhitelist.h"\n#include "runtime_policy.h"\n#include "general_dns.h"')
-replace_once(main, '#define GOODBYEDPI_VERSION "v0.2.3rc3"', '#define GOODBYEDPI_VERSION "v0.2.3rc3-live2"')
+replace_once(main, '#define GOODBYEDPI_VERSION "v0.2.3rc3"', '#define GOODBYEDPI_VERSION "v0.2.3rc3-live3"')
+# Upstream keeps a console window open for 20 seconds after an error; here that only delays the report to the app.
+replace_once(main, '#define die() do { sleep(20); exit(EXIT_FAILURE); } while (0)', '#define die() exit(EXIT_FAILURE)')
+# ERROR_NO_DATA is the normal end of a requested shutdown.
+replace_once(main, '                printf("Error receiving packet!\\n");', '                if (GetLastError() != ERROR_NO_DATA) printf("Error receiving packet: %lu\\n", GetLastError());')
 replace_once(main, 'and udp.Payload[0] >= 0xC0 and udp.Payload32[1b] == 0x01', 'and udp.Payload[0] >= 0xC0 and (udp.Payload32[1b] == 0x01 or udp.Payload32[1b] == 0x6b3343cf)')
 replace_once(main, '    finalize_filter_strings();', '''    if (runtime_policy_enabled()) {
         add_filter_str(IPPROTO_UDP, 53);
@@ -67,19 +71,20 @@ environment["ZIG_LOCAL_CACHE_DIR"] = str(BUILD / "zig-local-cache")
 temporary = BUILD / "temp"
 temporary.mkdir(exist_ok=True)
 environment["TEMP"] = environment["TMP"] = str(temporary)
-manifest = {}
+hashes_file = ROOT / "lib" / "engine_hashes.json"
+manifest = json.loads(hashes_file.read_text(encoding="ascii"))
 for architecture, target in (("x86_64", "x86_64-windows-gnu"), ("x86", "x86-windows-gnu")):
     output = ROOT / "lib" / architecture / "goodbyedpi-live.exe"
     import_library = BUILD / ("WinDivert-" + architecture + ".lib")
     subprocess.run([str(zig), "dlltool", "-m", "i386:x86-64" if architecture == "x86_64" else "i386", "-d", str(definition), "-l", str(import_library)], check=True, env=environment)
     command = [str(zig), "cc", "-target", target, "-std=gnu99", "-O2",
                "-I" + str(BUILD / "include"), "-I" + str(SOURCE), *map(str, SOURCE.glob("*.c")),
-               *map(str, (SOURCE / "utils").glob("*.c")), str(import_library), "-lws2_32", "-lwinhttp", "-o", str(output)]
+               *map(str, (SOURCE / "utils").glob("*.c")), str(SOURCE / "version.rc"), str(import_library), "-lws2_32", "-lwinhttp", "-o", str(output)]
     print("Building " + architecture, flush=True)
     subprocess.run(command, check=True, env=environment)
-    manifest[architecture] = hashlib.sha256(output.read_bytes()).hexdigest().upper()
+    manifest[architecture + "/goodbyedpi-live.exe"] = hashlib.sha256(output.read_bytes()).hexdigest().upper()
 native = ROOT / "native"
 shutil.copyfile(UPSTREAM / "LICENSE", native / "LICENSE-GoodbyeDPI.txt")
 shutil.copyfile(UPSTREAM / "LICENSE", ROOT / "lib" / "LICENSE-GoodbyeDPI.txt")
-(ROOT / "lib" / "shared_engine_hashes.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="ascii")
+hashes_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="ascii")
 print(json.dumps(manifest), flush=True)

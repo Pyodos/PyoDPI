@@ -1,13 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading;
 
 namespace DiscordDpiApp
 {
@@ -43,53 +40,55 @@ namespace DiscordDpiApp
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DiscordDPI"); }
         }
 
-        public static string ExtractEngine(string root)
+        private static string ReadText(string name) { using (StreamReader reader = new StreamReader(Open(name), Encoding.UTF8)) return reader.ReadToEnd(); }
+
+        internal static string EngineArchitecture { get { return Environment.Is64BitOperatingSystem ? "x86_64" : "x86"; } }
+
+        /// <summary>Engine files of this Windows architecture and the SHA-256 values pinned when the EXE was built.</summary>
+        internal static Dictionary<string, string> EngineFiles()
         {
-            byte[] payload;
-            using (Stream stream = Open("Payload"))
-            using (MemoryStream memory = new MemoryStream()) { stream.CopyTo(memory); payload = memory.ToArray(); }
-            string hash;
-            using (SHA256 sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(payload)).Replace("-", "").Substring(0, 16);
-            string directory = Path.Combine(root, "engine", hash);
-            string prefix = Path.GetFullPath(directory) + Path.DirectorySeparatorChar;
-            Directory.CreateDirectory(directory);
-            using (MemoryStream memory = new MemoryStream(payload))
-            using (ZipArchive archive = new ZipArchive(memory, ZipArchiveMode.Read))
+            Dictionary<string, string> result = new Dictionary<string, string>();
+            foreach (KeyValuePair<string, string> item in new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, string>>(ReadText("EngineHashes")))
+                if (item.Key.StartsWith(EngineArchitecture + "/", StringComparison.Ordinal)) result.Add(item.Key.Replace('/', Path.DirectorySeparatorChar), item.Value);
+            return result;
+        }
+
+        internal static bool EngineFileValid(string path, string expected)
+        {
+            try { using (SHA256 hash = SHA256.Create()) return File.Exists(path) && BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(path))).Replace("-", "") == expected; }
+            catch (IOException) { return false; } // An antivirus that holds the file is handled like a missing file.
+            catch (UnauthorizedAccessException) { return false; }
+        }
+
+        /// <summary>
+        /// Copies the verified engine files from <paramref name="package"/> (the engine folder next to the EXE) to a
+        /// folder per engine version under <paramref name="root"/>. Files that are already correct need no source.
+        /// </summary>
+        public static string InstallEngine(string package, string root)
+        {
+            string version;
+            using (SHA256 sha = SHA256.Create()) version = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(ReadText("EngineHashes")))).Replace("-", "").Substring(0, 16);
+            string directory = Path.Combine(root, "engine", version);
+            foreach (KeyValuePair<string, string> file in EngineFiles())
             {
-                foreach (ZipArchiveEntry entry in archive.Entries)
-                {
-                    string target = Path.GetFullPath(Path.Combine(directory, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
-                    if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("An engine resource path is invalid.");
-                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal)) { Directory.CreateDirectory(target); continue; }
-                    Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    byte[] contents;
-                    using (Stream input = entry.Open())
-                    using (MemoryStream output = new MemoryStream()) { input.CopyTo(output); contents = output.ToArray(); }
-                    if (File.Exists(target) && EqualBytes(File.ReadAllBytes(target), contents)) continue;
-                    string temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                    try { File.WriteAllBytes(temporary, contents); File.Copy(temporary, target, true); }
-                    finally { if (File.Exists(temporary)) File.Delete(temporary); }
-                }
+                string target = Path.Combine(directory, file.Key), source = Path.Combine(package, file.Key);
+                if (EngineFileValid(target, file.Value)) continue;
+                if (!EngineFileValid(source, file.Value)) throw new InvalidDataException(String.Format(Texts.Get("EngineFilesMissing"), Path.GetFileName(file.Key)));
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(source, target, true);
+                if (!EngineFileValid(target, file.Value)) throw new InvalidDataException(String.Format(Texts.Get("EngineFilesMissing"), Path.GetFileName(file.Key)));
             }
             return directory;
         }
 
-        public static string ReadPayloadText(string entryName)
+        /// <summary>Removes engine folders of earlier versions. Best effort: a loaded driver file stays until Windows releases it.</summary>
+        public static void RemoveOldEngines(string current)
         {
-            using (Stream stream = Open("Payload"))
-            using (ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            foreach (string directory in Directory.GetDirectories(Path.GetDirectoryName(current)))
             {
-                ZipArchiveEntry entry = archive.GetEntry(entryName);
-                if (entry == null) throw new FileNotFoundException("An embedded engine resource is missing: " + entryName);
-                using (StreamReader reader = new StreamReader(entry.Open(), Encoding.UTF8)) return reader.ReadToEnd();
+                if (directory == current || !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(directory), "^[A-F0-9]{16}$")) continue;
+                try { Directory.Delete(directory, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
-        }
-
-        private static bool EqualBytes(byte[] first, byte[] second)
-        {
-            if (first.Length != second.Length) return false;
-            for (int index = 0; index < first.Length; index++) if (first[index] != second[index]) return false;
-            return true;
         }
     }
 
@@ -172,106 +171,5 @@ namespace DiscordDpiApp
         }
         public string Snapshot(out long version) { lock (gate) { version = revision; return String.Join(Environment.NewLine, lines); } }
         public void Clear() { lock (gate) { lines.Clear(); revision++; } Action changed = Changed; if (changed != null) changed(); }
-    }
-
-    internal interface IEngine : IDisposable
-    {
-        event Action<string> StateChanged;
-        bool IsRunning { get; }
-        void Start(bool recalibrate);
-        void Stop();
-        void Poll();
-    }
-
-    internal sealed class Engine : IEngine
-    {
-        private readonly string engineDirectory;
-        private readonly string dataDirectory;
-        private readonly LogBuffer logs;
-        private Process process;
-        private EventWaitHandle stop;
-        private EventWaitHandle ready;
-        private bool reportedReady;
-        private bool stopping;
-        public event Action<string> StateChanged;
-        public Engine(string directory, string data, LogBuffer buffer) { engineDirectory = directory; dataDirectory = data; logs = buffer; }
-        public bool IsRunning { get { return process != null; } }
-        private void State(string value) { Action<string> handler = StateChanged; if (handler != null) handler(value); }
-        internal static string Quote(string value)
-        {
-            StringBuilder result = new StringBuilder("\"");
-            int slashes = 0;
-            foreach (char character in value)
-            {
-                if (character == '\\') { slashes++; continue; }
-                if (character == '"') { result.Append('\\', slashes * 2 + 1); result.Append('"'); }
-                else { result.Append('\\', slashes); result.Append(character); }
-                slashes = 0;
-            }
-            result.Append('\\', slashes * 2); result.Append('"'); return result.ToString();
-        }
-        public void Start(bool recalibrate)
-        {
-            if (IsRunning) return;
-            Directory.CreateDirectory(dataDirectory);
-            string token = Guid.NewGuid().ToString("N");
-            string stopName = "Local\\DiscordDpiGuiStop-" + token;
-            string readyName = "Local\\DiscordDpiGuiReady-" + token;
-            stop = new EventWaitHandle(false, EventResetMode.ManualReset, stopName);
-            ready = new EventWaitHandle(false, EventResetMode.ManualReset, readyName);
-            string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + Quote(Path.Combine(engineDirectory, "discord_smart.ps1")) +
-                " -GuiMode -ExternalStopEventName " + Quote(stopName) + " -ExternalReadyEventName " + Quote(readyName) +
-                " -OwnerProcessId " + Process.GetCurrentProcess().Id + " -DataDirectory " + Quote(dataDirectory) + (recalibrate ? " -ForceRecalibrate" : "");
-            ProcessStartInfo start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe"), arguments);
-            start.WorkingDirectory = engineDirectory;
-            start.UseShellExecute = false;
-            start.CreateNoWindow = true;
-            start.WindowStyle = ProcessWindowStyle.Hidden;
-            start.RedirectStandardOutput = true;
-            start.RedirectStandardError = true;
-            start.StandardOutputEncoding = Encoding.UTF8;
-            start.StandardErrorEncoding = Encoding.UTF8;
-            // Keep Windows PowerShell modules independent of a caller's PowerShell 7 environment.
-            start.EnvironmentVariables["PSModulePath"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\Modules") + ";" +
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsPowerShell\\Modules");
-            Process worker = new Process();
-            worker.StartInfo = start;
-            worker.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) { logs.Add(args.Data); };
-            worker.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) { if (args.Data != null) logs.Add("[ERROR] " + args.Data); };
-            try
-            {
-                if (!worker.Start()) throw new InvalidOperationException("The engine process could not be started.");
-                process = worker;
-                reportedReady = false; stopping = false;
-                worker.BeginOutputReadLine(); worker.BeginErrorReadLine();
-                State("Starting");
-            }
-            catch { if (stop != null) stop.Set(); worker.Dispose(); process = null; CloseEvents(); throw; }
-        }
-        public void Stop() { if (process == null || stopping) return; stopping = true; stop.Set(); State("Stopping"); }
-        public void Poll()
-        {
-            if (process == null) return;
-            if (process.HasExited)
-            {
-                int exit = process.ExitCode;
-                // Drain redirected streams before reporting completion.
-                process.WaitForExit(); process.Dispose(); process = null; CloseEvents();
-                State(exit == 0 ? "Stopped" : "Failed");
-                return;
-            }
-            if (!stopping && !reportedReady && ready.WaitOne(0)) { reportedReady = true; State("Running"); }
-        }
-        private void CloseEvents() { if (stop != null) { stop.Dispose(); stop = null; } if (ready != null) { ready.Dispose(); ready = null; } }
-        public void Dispose()
-        {
-            if (process != null)
-            {
-                Stop();
-                // The worker also watches its owner's PID and cleans up after an unexpected exit.
-                process.Dispose(); process = null;
-            }
-            CloseEvents();
-        }
     }
 }

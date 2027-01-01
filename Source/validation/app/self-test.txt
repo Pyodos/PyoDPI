@@ -1,26 +1,23 @@
 PASS: Embedded localized startup labels load
-PASS: Single EXE extracts its embedded engine
-PASS: Payload excludes personal calibration and logs
-PASS: Extraction repairs modified managed engine files
-PASS: Windows argument quoting preserves trailing slashes
-PASS: Control window and custom tray icon are available
-PASS: Opening the app does not change startup registration
-PASS: GUI enable action updates the shared startup controls
-PASS: Tray disable action updates the control window
-PASS: Start action begins the engine once
-PASS: Ready state reaches the control window
-PASS: Separate log viewer displays streamed output
-PASS: Closing logs does not stop the engine
-PASS: Minimize hides the control window to the tray
-PASS: Tray restore reopens the control window
-PASS: Stop action requests cooperative cleanup
-PASS: Completed shutdown permits a fresh start
-PASS: Application exit waits for engine cleanup
-PASS: Control window lifecycle checks completed
-PASS: Startup launch runs in the tray and starts the engine
+PASS: The engine files next to the EXE are verified and installed
+PASS: A modified installed engine file is repaired from the package
+PASS: A complete installed engine needs no package folder
+PASS: A missing engine file is named and points to the antivirus quarantine
+PASS: Only engine folders of earlier versions are removed
+PASS: Only own or orphaned driver registrations are replaced; a usable foreign driver is kept
 PASS: A valid existing domain-scoped calibration is preserved
 PASS: Calibration from another machine is rejected
 PASS: Modified or globally acting saved arguments are rejected
+PASS: A saved setting is read back
+PASS: Engine settings are not shown as if they were errors
+PASS: Driver errors become a readable reason
+PASS: A network where the default fails gets the first working setting, saved once
+PASS: When no setting works, the search ends on the best one instead of looping
+PASS: A finished search stays finished until the user asks again
+PASS: Without internet the settings are kept and the check repeats later
+PASS: A user check after an exhausted search looks again
+PASS: Stopping during a search leaves the service stopped
+PASS: A General Web check never starts a search for services that were not checked
 PASS: DNS cleanup preserves user entries and the other service's block
 PASS: Probe redirects count only when they stay on the same HTTPS site
 PASS: Removing both managed DNS blocks restores original hosts text
@@ -58,6 +55,7 @@ PASS: General Web can run without any selected service
 PASS: Rapid pending operations converge to the latest acknowledged selection
 PASS: An acknowledgement timeout never falsely reports a completed stop
 PASS: Unexpected worker exit reaches both service views
+PASS: The reason of a failure is kept for the service card
 PASS: Startup manager rejects relative executable paths
 PASS: Startup task identity is scoped to the current Windows user
 PASS: A task principal reported as a bare user name is recognised as the current user
@@ -76,7 +74,3 @@ PASS: Launch task is elevated, on demand only and separately owned
 PASS: A launch task is never mistaken for the startup task
 PASS: Driver ownership matches only this application's folders
 PASS: Installed copy lives under Program Files
-PASS: Real hidden PowerShell worker completes the GUI event handshake
-PASS: Real hidden worker stops without killing the process
-PASS: Real hidden worker ran its finally cleanup
-PASS: Redirected worker output reaches the log buffer

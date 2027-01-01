@@ -25,8 +25,9 @@ namespace DiscordDpiApp
                 if (!new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
                     throw new UnauthorizedAccessException("The live WinDivert test requires Windows administrator elevation.");
                 DriverOwnership.CleanupPreviousLiveTest();
-                string engine = Assets.ExtractEngine(temporary);
-                manager = new SharedEngineManager(new NativeRuntimeBackend(engine, Path.Combine(temporary, "data")), false);
+                string engine = Assets.InstallEngine(Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "engine"), temporary);
+                NativeRuntimeBackend backend = new NativeRuntimeBackend(engine, Path.Combine(temporary, "data"));
+                manager = new SharedEngineManager(backend, false);
                 manager.Discord.Start(false); Await(manager, delegate { return manager.Discord.StateKey == "Running"; });
                 int pid = manager.ProcessId;
                 checks.Add("PASS: Real WinDivert engine activated, PID " + pid);
@@ -64,6 +65,12 @@ namespace DiscordDpiApp
                 for (DateTime settle = DateTime.UtcNow.AddSeconds(3); DateTime.UtcNow < settle; Thread.Sleep(50)) manager.Poll();
                 if (!manager.IsRunning || manager.ProcessId != restarted || manager.Discord.StateKey != "Running") throw new InvalidOperationException("The worker started after closing the driver did not stay running.");
                 checks.Add("PASS: After closing the driver, Discord restarts on a new worker that stays running, PID " + restarted);
+                manager.Probe = delegate { return backend.Strategy == 1; };
+                string saved = Path.Combine(temporary, "data", "discord_strategy.json");
+                manager.Discord.Start(true); Await(manager, delegate { return backend.Strategy == 1 && manager.Discord.StateKey == "Running"; });
+                manager.Discord.Start(true); Await(manager, delegate { return File.Exists(saved); }); // Automatic checks are off here, so confirm the new setting by hand.
+                if (!manager.IsRunning || manager.ProcessId == restarted || manager.Discord.StateKey != "Running") throw new InvalidOperationException("The search did not move the real engine to the working setting.");
+                checks.Add("PASS: When checks fail, the real engine restarts with the next setting and saves it, PID " + manager.ProcessId);
                 manager.Stop(); Await(manager, delegate { return !manager.IsRunning; });
                 checks.Add("PASS: Owned worker completed cooperative shutdown");
                 if (DriverOwnership.ImagePath("WinDivert") != null || DriverOwnership.ImagePath("WinDivert14") != null) throw new InvalidOperationException("An owned driver registration remained after shutdown.");

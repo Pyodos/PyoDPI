@@ -119,13 +119,24 @@ namespace DiscordDpiApp
                 if (String.Equals(Path.GetFullPath(Path.Combine(library, relative)), image, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
-        public static void AssertCompatible(string library)
+        /// <summary>
+        /// Clears registrations that would make WinDivert open the wrong driver file: one left by an earlier version of
+        /// this application, or one whose file no longer exists. A usable driver of another program is never changed.
+        /// </summary>
+        public static void Prepare(string library)
         {
             foreach (string name in Names)
             {
                 string image = ImagePath(name);
-                if (image != null && !Owns(library, image)) throw new InvalidOperationException("Another application owns " + name + ". Close its network tool before starting this engine. The foreign driver was not changed.");
+                if (image == null || Owns(library, image)) continue;
+                if (!CanReplace(image, ApplicationRoots(), File.Exists(image), LoadedDrivers())) throw new InvalidOperationException(String.Format(Texts.Get("DriverInUse"), image));
+                StopAndDelete(name, null);
             }
+        }
+        internal static bool CanReplace(string image, string[] roots, bool exists, List<string> loaded)
+        {
+            if (BelongsToApplication(image, roots)) return true;
+            return !exists && !loaded.Exists(delegate(string path) { return String.Equals(path, image, StringComparison.OrdinalIgnoreCase); });
         }
         public static void Cleanup(string library)
         {

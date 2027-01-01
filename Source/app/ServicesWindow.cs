@@ -382,7 +382,7 @@ namespace DiscordDpiApp
             DisplayName = service.Definition.Id == "GeneralWeb" ? Texts.Get("GeneralWeb") : service.Definition.Id;
             string scope = Texts.Get(service.Definition.Id == "GeneralWeb" ? "GeneralScope" : service.Definition.Id == "Roblox" ? "RobloxScope" : "DiscordScope");
 
-            Card = new RoundedPanel { Dock = DockStyle.Fill, Padding = new Padding(18, 12, 16, 12), Margin = new Padding(0, 0, 0, 12), AccessibleName = DisplayName };
+            Card = new RoundedPanel { Dock = DockStyle.Fill, Padding = new Padding(18, 10, 16, 4), Margin = new Padding(0, 0, 0, 12), AccessibleName = DisplayName };
             row = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Margin = Padding.Empty };
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));
             row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -393,7 +393,7 @@ namespace DiscordDpiApp
             text = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 12, 0) };
             name = new Label { Text = DisplayName, Dock = DockStyle.Top, Height = 26, Font = BoardFonts.Title(12f), AutoEllipsis = true };
             state = new Label { Dock = DockStyle.Top, Height = 20, Font = BoardFonts.Title(9.5f), AutoEllipsis = true };
-            hint = new Label { Text = scope, Dock = DockStyle.Top, Height = 20, Font = BoardFonts.Body(9f), AutoEllipsis = true };
+            hint = new Label { Text = scope, Dock = DockStyle.Fill, Font = BoardFonts.Body(9f), AutoEllipsis = true };
             text.Controls.Add(hint); text.Controls.Add(state); text.Controls.Add(name);
             CheckButton = new FlatButton(Texts.Get("CheckShort"), ButtonKind.Ghost, 96) { Anchor = AnchorStyles.Right, AccessibleName = DisplayName + " " + Texts.Get("CheckConnection") };
             StartButton = new FlatButton(Texts.Get("Start"), ButtonKind.Primary, 132) { Margin = Padding.Empty };
@@ -428,8 +428,10 @@ namespace DiscordDpiApp
             string badge = Badge;
             dot.Key = badge; dot.Dark = dark; dot.Invalidate();
             string detail = covered ? Texts.Get("CoveredByGeneral") : key == "Running" ? Texts.Get(session.Definition.Id == "GeneralWeb" ? "GeneralReady" : "ServiceReady") : Texts.Get(key);
-            state.Text = Texts.Get("Board" + badge) + "  ·  " + detail;
+            bool explained = !covered && session.Detail != null;
+            state.Text = Texts.Get("Board" + badge) + (explained ? "" : "  ·  " + detail);
             state.ForeColor = BoardColors.Status(badge, dark);
+            hint.Text = explained ? session.Detail : consoleHint.Text;
             StartButton.Text = Texts.Get(covered ? "BoardCovered" : key == "Failed" ? "Retry" : "Start");
             StartButton.AccessibleName = DisplayName + " " + StartButton.Text;
             StartButton.Kind = covered ? ButtonKind.Secondary : ButtonKind.Primary;

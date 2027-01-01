@@ -26,12 +26,76 @@ namespace DiscordDpiApp
         public static readonly ServiceDefinition GeneralWeb = new ServiceDefinition("GeneralWeb", new string[0], new[] { "https://example.com/", "https://www.wikipedia.org/", "https://www.microsoft.com/" });
     }
 
+    /// <summary>
+    /// Engine settings that act only on the selected domains. No single setting works on every network: the fixed TTL
+    /// values depend on the distance to the provider's DPI box, presets 6 and 7 do not use the TTL at all.
+    /// </summary>
+    internal static class Strategies
+    {
+        internal static readonly string[] Names = { "Preset5_TTL5", "Preset5_NoTTL", "Preset6", "Preset7", "TTL5_Only", "Preset5_TTL3", "TTL3_Only", "P5_FragSNI_TTL5" };
+        internal static readonly string[] Arguments = { "-5 --set-ttl 5", "-5", "-6", "-7", "--set-ttl 5", "-5 --set-ttl 3", "--set-ttl 3", "-5 --frag-by-sni --set-ttl 5" };
+
+        /// <summary>Index of a setting saved on this PC; 0 (the default) for a missing, foreign or modified record.</summary>
+        internal static int Parse(string saved, string binding)
+        {
+            try
+            {
+                Dictionary<string, object> record = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(saved);
+                object schema, machine, name, arguments;
+                if (!record.TryGetValue("schema_version", out schema) || Convert.ToInt32(schema) != 3 || !record.TryGetValue("machine_binding", out machine) || Convert.ToString(machine) != binding ||
+                    !record.TryGetValue("best_strategy", out name) || !record.TryGetValue("best_args", out arguments)) return 0;
+                int index = Array.IndexOf(Names, Convert.ToString(name));
+                return index >= 0 && Arguments[index] == Convert.ToString(arguments) ? index : 0;
+            }
+            catch (Exception) { return 0; }
+        }
+        internal static string Serialize(int index, string binding)
+        {
+            return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new Dictionary<string, object> {
+                { "schema_version", 3 }, { "machine_binding", binding }, { "best_strategy", Names[index] }, { "best_args", Arguments[index] },
+                { "calibrated_at", DateTime.Now.ToString("o", CultureInfo.InvariantCulture) } });
+        }
+        internal static string MachineBinding()
+        {
+            string identity;
+            try { identity = Convert.ToString(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null)); }
+            catch (Exception) { identity = null; }
+            if (String.IsNullOrEmpty(identity)) identity = Environment.MachineName;
+            using (SHA256 hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes("DiscordSmartBypass|" + identity))).Replace("-", "").ToLowerInvariant();
+        }
+    }
+
+    /// <summary>Turns engine output and start errors into text a user can act on.</summary>
+    internal static class EngineMessages
+    {
+        // The start banner repeats the command line as some 20 settings ("Fake requests, ...") that read like errors.
+        private static readonly string[] Banner = { "https://", "Block passive:", "Block QUIC", "Fragment ", "Native fragmentation (", "Fragments sending", "hoSt:", "Host no space:", "Additional space:", "Mix Host:",
+            "HTTP AllPorts:", "HTTP Persistent", "DNS redirect:", "DNSv6 redirect:", "Allow missing SNI:", "Fake requests, ", "Max payload size:", "Opening filter" };
+        internal static bool IsBanner(string line) { foreach (string prefix in Banner) if (line.StartsWith(prefix, StringComparison.Ordinal)) return true; return false; }
+
+        /// <summary>The reason behind "Error opening filter: CODE ...", or null for any other line.</summary>
+        internal static string FilterError(string line)
+        {
+            const string prefix = "Error opening filter: ";
+            if (!line.StartsWith(prefix, StringComparison.Ordinal)) return null;
+            return Describe(line.Substring(prefix.Length).Split(' ')[0]);
+        }
+        internal static string Describe(string code)
+        {
+            string key = "EngineError" + code, text = Texts.Get(key);
+            return text == key ? String.Format(Texts.Get("EngineErrorOther"), code) : text;
+        }
+    }
+
     internal interface IRuntimeBackend : IDisposable
     {
         event Action<string> Output;
         bool IsRunning { get; }
         int ProcessId { get; }
         long AcknowledgedRevision { get; }
+        /// <summary>Setting used by the next engine start.</summary>
+        int Strategy { get; set; }
+        void SaveStrategy();
         void Apply(long revision, string[] domains, bool general);
         void Poll();
         void Stop();
@@ -40,10 +104,11 @@ namespace DiscordDpiApp
     internal sealed class NativeRuntimeBackend : IRuntimeBackend
     {
         private readonly string engineDirectory;
-        private readonly string dataDirectory;
+        private readonly string strategyFile;
         private readonly string policyPath;
+        private volatile string failure;
         private Process process;
-        private bool stopping;
+        private volatile bool stopping;
         private bool startedWorker;
         private DateTime stopDeadline;
         public event Action<string> Output;
@@ -52,50 +117,30 @@ namespace DiscordDpiApp
         public long AcknowledgedRevision { get; private set; }
         public NativeRuntimeBackend(string directory, string data)
         {
-            engineDirectory = directory; dataDirectory = data;
-            DriverOwnership.AssertCompatible(directory);
+            engineDirectory = directory;
             Directory.CreateDirectory(data);
-            policyPath = Path.Combine(data, "session-" + Guid.NewGuid().ToString("N") + ".live.txt");
+            strategyFile = Path.Combine(data, "discord_strategy.json");
+            string binaries = Path.Combine(directory, Assets.EngineArchitecture);
+            // A Windows shutdown ends the app before it can delete these; earlier versions kept them in the data folder.
+            foreach (string folder in new[] { binaries, data })
+                foreach (string stale in Directory.GetFiles(folder, "session-*.live.txt*")) try { File.Delete(stale); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            policyPath = Path.Combine(binaries, "session-" + Guid.NewGuid().ToString("N") + ".live.txt");
+            try { if (File.Exists(strategyFile)) Strategy = Strategies.Parse(File.ReadAllText(strategyFile), Strategies.MachineBinding()); }
+            catch (IOException) { } // Unreadable: start with the default and search again.
+        }
+        public int Strategy { get; set; }
+        public void SaveStrategy()
+        {
+            try { File.WriteAllText(strategyFile, Strategies.Serialize(Strategy, Strategies.MachineBinding()), new UTF8Encoding(false)); }
+            catch (Exception exception) { Log("The working setting could not be saved: " + exception.Message); }
         }
         private void Log(string line) { Action<string> handler = Output; if (!String.IsNullOrEmpty(line) && handler != null) handler(line); }
-        internal static string ChooseArguments(string saved, string binding)
+        private void EngineLine(string line)
         {
-            const string fallback = "-5 --set-ttl 5";
-            try
-            {
-                Dictionary<string, object> record = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, object>>(saved);
-                object schema, machine, name, arguments;
-                if (!record.TryGetValue("schema_version", out schema) || Convert.ToInt32(schema) != 3 || !record.TryGetValue("machine_binding", out machine) || Convert.ToString(machine) != binding ||
-                    !record.TryGetValue("best_strategy", out name) || !record.TryGetValue("best_args", out arguments)) return fallback;
-                Dictionary<string, string> allowed = new Dictionary<string, string> {
-                    { "Preset5_TTL5", "-5 --set-ttl 5" }, { "Preset5_TTL3", "-5 --set-ttl 3" }, { "Preset5_NoTTL", "-5" },
-                    { "TTL3_Only", "--set-ttl 3" }, { "TTL5_Only", "--set-ttl 5" }, { "P5_FragSNI_TTL5", "-5 --frag-by-sni --set-ttl 5" }
-                };
-                string expected;
-                return allowed.TryGetValue(Convert.ToString(name), out expected) && expected == Convert.ToString(arguments) ? expected : fallback;
-            }
-            catch (Exception) { return fallback; }
-        }
-        private string StrategyArguments()
-        {
-            string identity;
-            try { identity = Convert.ToString(Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null)); }
-            catch (Exception) { identity = Environment.MachineName; }
-            if (String.IsNullOrEmpty(identity)) identity = Environment.MachineName;
-            string binding;
-            using (SHA256 hash = SHA256.Create()) binding = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes("DiscordSmartBypass|" + identity))).Replace("-", "").ToLowerInvariant();
-            string file = Path.Combine(dataDirectory, "discord_strategy.json");
-            string arguments = "-5 --set-ttl 5";
-            try { if (File.Exists(file)) arguments = ChooseArguments(File.ReadAllText(file), binding); }
-            catch (IOException exception) { Log("Saved strategy could not be read: " + exception.Message); }
-            Log("Shared strategy: " + arguments + ". General Web controls its own HTTPS DNS and QUIC fallback; selected mode stays domain-scoped.");
-            return arguments;
-        }
-        private static void Verify(string path, string expected)
-        {
-            using (SHA256 hash = SHA256.Create())
-                if (BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(path))).Replace("-", "") != expected)
-                    throw new InvalidDataException("Engine integrity check failed: " + Path.GetFileName(path));
+            if (String.IsNullOrEmpty(line) || EngineMessages.IsBanner(line)) return;
+            string reason = EngineMessages.FilterError(line);
+            if (reason != null) failure = reason;
+            Log(line);
         }
         public void Apply(long revision, string[] domains, bool general)
         {
@@ -107,29 +152,29 @@ namespace DiscordDpiApp
             if (File.Exists(policyPath)) File.Replace(temporary, policyPath, null); else File.Move(temporary, policyPath);
             if (process != null) return;
             if (Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") == "ARM64" || Environment.GetEnvironmentVariable("PROCESSOR_ARCHITEW6432") == "ARM64")
-                throw new PlatformNotSupportedException("Windows on ARM is not supported by the bundled driver.");
+                throw new PlatformNotSupportedException(Texts.Get("EngineErrorArm"));
             // One packet worker owns all service rules; do not run beside a legacy instance.
-            foreach (Process other in Process.GetProcessesByName("goodbyedpi")) { other.Dispose(); throw new InvalidOperationException("Close the existing GoodbyeDPI session before starting the shared engine."); }
-            foreach (Process other in Process.GetProcessesByName("goodbyedpi-live")) { other.Dispose(); throw new InvalidOperationException("Another shared engine is already running. Close it before retrying."); }
-            string architecture = Environment.Is64BitOperatingSystem ? "x86_64" : "x86";
-            string binaries = Path.Combine(engineDirectory, architecture);
-            Dictionary<string, string> hashes = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string, string>>(Assets.ReadPayloadText("shared_engine_hashes.json"));
-            Verify(Path.Combine(binaries, "goodbyedpi-live.exe"), hashes[architecture]);
-            Verify(Path.Combine(binaries, "WinDivert.dll"), architecture == "x86_64" ? "6110BFA44667405179C3E15E12AF1B62037E447ED59B054B19042032995E6C7E" : "625FFDD95BFABFF32D0E8A95BEABCD303C01C8BBA73B90402D4E84D6E15DD8E5");
-            Verify(Path.Combine(binaries, Environment.Is64BitOperatingSystem ? "WinDivert64.sys" : "WinDivert32.sys"), Environment.Is64BitOperatingSystem ? "E69B5BA3F0CD6CFB2983E442636E7F0B342B61B15264B0328317D4559C82CF50" : "29CA5CEB59C9C6993A349E82B1FD46078E6F8A302764153AB84FA22E382FCDCA");
+            foreach (Process other in Process.GetProcessesByName("goodbyedpi")) { other.Dispose(); throw new InvalidOperationException(Texts.Get("OtherGoodbyeDpi")); }
+            foreach (Process other in Process.GetProcessesByName("goodbyedpi-live")) { other.Dispose(); throw new InvalidOperationException(Texts.Get("OtherEngine")); }
+            DriverOwnership.Prepare(engineDirectory);
+            string binaries = Path.Combine(engineDirectory, Assets.EngineArchitecture);
+            foreach (KeyValuePair<string, string> file in Assets.EngineFiles())
+                if (!Assets.EngineFileValid(Path.Combine(engineDirectory, file.Key), file.Value)) throw new InvalidDataException(String.Format(Texts.Get("EngineFilesMissing"), Path.GetFileName(file.Key)));
             File.Delete(policyPath + ".stop"); // The previous worker's stop request would end this worker at once.
-            ProcessStartInfo start = new ProcessStartInfo(Path.Combine(binaries, "goodbyedpi-live.exe"), StrategyArguments() + " --blacklist " + Engine.Quote(policyPath));
+            ProcessStartInfo start = new ProcessStartInfo(Path.Combine(binaries, "goodbyedpi-live.exe"), Strategies.Arguments[Strategy] + " --blacklist " + Path.GetFileName(policyPath)); // Relative: the engine cannot open a path with characters outside the system code page.
             start.WorkingDirectory = binaries; start.UseShellExecute = false; start.CreateNoWindow = true; start.WindowStyle = ProcessWindowStyle.Hidden;
             start.RedirectStandardOutput = true; start.RedirectStandardError = true;
             Process worker = new Process { StartInfo = start };
-            worker.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) { Log(args.Data); };
+            worker.OutputDataReceived += delegate(object sender, DataReceivedEventArgs args) { EngineLine(args.Data); };
             worker.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs args) { if (args.Data != null) Log("[ERROR] " + args.Data); };
+            failure = null;
             try
             {
                 if (!worker.Start()) throw new InvalidOperationException("The shared engine could not be started.");
                 process = worker; startedWorker = true; worker.BeginOutputReadLine(); worker.BeginErrorReadLine();
-                Log("Shared engine started, PID " + worker.Id + ". Runtime service changes preserve this process.");
+                Log("Shared engine started, PID " + worker.Id + ". Setting: " + Strategies.Names[Strategy] + " (" + Strategies.Arguments[Strategy] + ").");
             }
+            catch (System.ComponentModel.Win32Exception exception) { worker.Dispose(); process = null; throw new InvalidOperationException(EngineMessages.Describe(exception.NativeErrorCode.ToString(CultureInfo.InvariantCulture)), exception); }
             catch { if (process != null && !process.HasExited) process.Kill(); worker.Dispose(); process = null; throw; }
         }
         public void Poll()
@@ -140,7 +185,7 @@ namespace DiscordDpiApp
                 int exit = process.ExitCode; process.WaitForExit(); process.Dispose(); process = null;
                 if (startedWorker) { DriverOwnership.Cleanup(engineDirectory); startedWorker = false; Log("Owned WinDivert driver stopped and service registration removed."); }
                 bool requested = stopping; stopping = false; // A requested stop completed; a later Apply may start a new worker.
-                if (!requested) throw new InvalidOperationException("The shared engine exited unexpectedly (code " + exit + ").");
+                if (!requested) throw new InvalidOperationException(failure ?? String.Format(Texts.Get("EngineExited"), exit));
                 return;
             }
             if (stopping && DateTime.UtcNow > stopDeadline) { process.Kill(); Log("The owned engine exceeded its shutdown deadline and was terminated."); }
@@ -171,7 +216,7 @@ namespace DiscordDpiApp
         }
     }
 
-    internal sealed class ServiceSession : IEngine
+    internal sealed class ServiceSession
     {
         private readonly SharedEngineManager manager;
         private readonly string logFile;
@@ -185,13 +230,18 @@ namespace DiscordDpiApp
         internal long RequestedRevision;
         internal DateTime Deadline;
         internal int ProbeGeneration;
+        /// <summary>Endpoints reached by the last check (-1 before the first one), and when to check again after a check without internet.</summary>
+        internal int Passed = -1;
+        internal DateTime RetryAt = DateTime.MaxValue;
+        /// <summary>Explains the current state when the general text for it says too little.</summary>
+        internal string Detail { get; private set; }
         public bool IsRunning { get { return Desired || StateKey == "Stopping" || StateKey == "PolicyUnknown"; } }
         internal ServiceSession(SharedEngineManager owner, ServiceDefinition definition, string directory)
         {
             manager = owner; Definition = definition; StateKey = "Idle";
             if (directory != null) { Directory.CreateDirectory(directory); logFile = Path.Combine(directory, definition.Id.ToLowerInvariant() + "_log.txt"); }
         }
-        internal void State(string value) { StateKey = value; Action<string> handler = StateChanged; if (handler != null) handler(value); }
+        internal void State(string value, string detail = null) { StateKey = value; Detail = detail; RetryAt = DateTime.MaxValue; Action<string> handler = StateChanged; if (handler != null) handler(value); }
         internal void Log(string value)
         {
             string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + value;
@@ -201,10 +251,8 @@ namespace DiscordDpiApp
                 try { File.AppendAllText(logFile, line + Environment.NewLine, new UTF8Encoding(false)); }
                 catch (Exception exception) { if (!diskLogFailed) { diskLogFailed = true; Logs.Add("Log file could not be written: " + exception.Message); } }
         }
-        public void Start(bool recheck) { if (recheck && Desired) manager.CheckConnection(this); else manager.Attach(this); }
+        public void Start(bool recheck) { if (recheck && Desired) manager.Recheck(this); else manager.Attach(this); }
         public void Stop() { manager.Detach(this); }
-        public void Poll() { manager.Poll(); }
-        public void Dispose() { }
     }
 
     internal sealed class SharedEngineManager : IDisposable
@@ -216,6 +264,9 @@ namespace DiscordDpiApp
         private long revision;
         private volatile bool closing;
         private bool reopen;
+        private bool switching; // The engine is restarting with another setting.
+        private int searchStart = -1, searchTried, bestStrategy, bestScore;
+        private bool searchExhausted; // Every setting was tried; the user's next start or check searches again.
         public readonly ServiceSession Discord;
         public readonly ServiceSession Roblox;
         public readonly ServiceSession GeneralWeb;
@@ -223,6 +274,9 @@ namespace DiscordDpiApp
         public ServiceSession[] Services { get { return new[] { Discord, Roblox, GeneralWeb }; } }
         public bool IsRunning { get { return backend.IsRunning; } }
         public int ProcessId { get { return backend.ProcessId; } }
+        /// <summary>Replaced by tests; null uses real HTTPS requests.</summary>
+        internal Func<ServiceSession, int, bool> Probe;
+        internal Func<bool> Online = delegate { string ignored; return Reachable("https://www.microsoft.com/", out ignored) || Reachable("https://www.google.com/generate_204", out ignored); };
         public SharedEngineManager(IRuntimeBackend runtime, bool probes, ServiceDns serviceDns = null, string logDirectory = null)
         {
             backend = runtime; probeConnections = probes; dns = serviceDns;
@@ -241,6 +295,7 @@ namespace DiscordDpiApp
         }
         private void Publish()
         {
+            if (switching) return; // Poll publishes the latest selection once the engine has stopped.
             SortedSet<string> domains = new SortedSet<string>(StringComparer.Ordinal);
             foreach (ServiceSession service in Services) if (service.Desired) foreach (string domain in service.Definition.Domains) domains.Add(domain);
             backend.Apply(++revision, new List<string>(domains).ToArray(), GeneralWeb.Desired);
@@ -251,9 +306,9 @@ namespace DiscordDpiApp
         {
             if (closing || service.IsRunning) return;
             if (service != GeneralWeb && GeneralCoverage) throw new InvalidOperationException("Stop General Web before changing individual service selections.");
-            service.Desired = true; service.State("Starting"); service.Log("Attaching " + service.Definition.Id + " rules to the shared engine.");
+            searchExhausted = false; service.Desired = true; service.State("Starting"); service.Log("Attaching " + service.Definition.Id + " rules to the shared engine.");
             try { Publish(); }
-            catch (Exception exception) { service.Desired = false; service.Log(exception.Message); service.State("Failed"); throw; }
+            catch (Exception exception) { service.Desired = false; service.Log(exception.Message); service.State("Failed", exception.Message); throw; }
         }
         internal void Detach(ServiceSession service)
         {
@@ -270,11 +325,11 @@ namespace DiscordDpiApp
             try { backend.Poll(); }
             catch (Exception exception)
             {
-                EngineOutput(exception.Message);
+                EngineOutput(exception.Message); switching = false; searchStart = -1;
                 foreach (ServiceSession service in Services)
                 {
                     service.Desired = false; service.ProbeGeneration++;
-                    try { if (dns != null) dns.Deactivate(service); service.State("Failed"); }
+                    try { if (dns != null) dns.Deactivate(service); service.State("Failed", exception.Message); }
                     catch (Exception cleanup) { service.Log("DNS cleanup failed: " + cleanup.Message); service.State("PolicyUnknown"); }
                 }
                 return;
@@ -286,8 +341,22 @@ namespace DiscordDpiApp
                 foreach (ServiceSession service in Services) if (service.StateKey == "Stopping") { service.Log("The engine stopped. This service is detached."); service.State("Stopped"); }
             }
             if (closing) return;
+            if (switching)
+            {
+                if (backend.IsRunning) return;
+                switching = false;
+                foreach (ServiceSession service in Services) if (service.Desired) service.State("Starting", SearchText());
+                try { Publish(); }
+                catch (Exception exception)
+                {
+                    searchStart = -1;
+                    foreach (ServiceSession service in Services) if (service.Desired || service.StateKey == "Stopping") { service.Desired = false; service.Log(exception.Message); service.State("Failed", exception.Message); }
+                }
+                return;
+            }
             foreach (ServiceSession service in Services)
             {
+                if (service.Desired && service.RetryAt <= DateTime.UtcNow) CheckConnection(service);
                 if (service.StateKey != "Starting" && service.StateKey != "Stopping" && service.StateKey != "PolicyUnknown") continue;
                 if (backend.AcknowledgedRevision >= service.RequestedRevision)
                 {
@@ -310,50 +379,112 @@ namespace DiscordDpiApp
                 }
             }
         }
+        /// <summary>A check requested by the user; it may search for a working setting again.</summary>
+        internal void Recheck(ServiceSession service) { searchExhausted = false; CheckConnection(service); }
+        private string SearchText() { return searchStart < 0 ? null : String.Format(Texts.Get("SearchingSetting"), Math.Min(searchTried + 1, Strategies.Names.Length), Strategies.Names.Length); }
+
+        /// <summary>
+        /// Runs after every finished check. When a selected service stays unreachable although the internet works,
+        /// restarts the engine with the next setting; the first one that passes every check is saved for this PC.
+        /// </summary>
+        private void EvaluateStrategy()
+        {
+            int score = 0, wanted = 0;
+            foreach (ServiceSession service in new[] { Discord, Roblox })
+            {
+                if (!service.Desired) continue;
+                if (service.Passed < 0 || service.RetryAt != DateTime.MaxValue || (service.StateKey != "Running" && service.StateKey != "Degraded")) return; // Not checked yet, offline, or a check is still running.
+                score += service.Passed; wanted += service.Definition.Endpoints.Length;
+            }
+            if (wanted == 0) { searchStart = -1; return; }
+            if (score == wanted)
+            {
+                if (searchStart >= 0) { searchStart = -1; backend.SaveStrategy(); EngineOutput("Working setting saved for this PC: " + Strategies.Names[backend.Strategy]); }
+                return;
+            }
+            if (searchExhausted) return;
+            if (searchStart < 0) { searchStart = bestStrategy = backend.Strategy; searchTried = 0; bestScore = -1; }
+            if (score > bestScore) { bestScore = score; bestStrategy = backend.Strategy; }
+            searchTried++;
+            int next;
+            if (searchTried < Strategies.Names.Length)
+            {
+                next = (searchStart + searchTried) % Strategies.Names.Length;
+                EngineOutput("Checks passed: " + score + "/" + wanted + ". Trying setting " + Strategies.Names[next] + " (" + (searchTried + 1) + "/" + Strategies.Names.Length + ").");
+            }
+            else
+            {
+                next = bestStrategy; searchStart = -1; searchExhausted = true;
+                EngineOutput("No setting passed every check. Keeping the best one: " + Strategies.Names[next] + " (" + bestScore + "/" + wanted + ").");
+                if (next == backend.Strategy) return;
+            }
+            backend.Strategy = next; switching = true;
+            foreach (ServiceSession service in Services) if (service.Desired) { service.ProbeGeneration++; service.State("Starting", SearchText()); }
+            backend.Stop();
+        }
+
         internal void CheckConnection(ServiceSession service)
         {
             if (!service.Desired || closing) return;
             int generation = ++service.ProbeGeneration;
-            service.State("Checking");
+            service.State("Checking", SearchText());
             ThreadPool.QueueUserWorkItem(delegate
             {
                 try { if (dns != null) dns.Activate(service, delegate { return !closing && service.Desired && generation == Thread.VolatileRead(ref service.ProbeGeneration); }); }
                 catch (Exception exception) { service.Log("DNS update failed; existing hosts content was preserved: " + exception.Message); }
-                int successes = 0;
-                bool dnsPassed = service != GeneralWeb || CheckGeneralDns(service.Log);
-                foreach (string endpoint in service.Definition.Endpoints)
+                bool dnsPassed = service != GeneralWeb || Probe != null || CheckGeneralDns(service.Log);
+                bool[] reached = new bool[service.Definition.Endpoints.Length];
+                System.Threading.Tasks.Parallel.For(0, reached.Length, delegate(int index)
                 {
-                    if (closing || !service.Desired || generation != Thread.VolatileRead(ref service.ProbeGeneration)) return;
-                    bool success = false;
-                    try
+                    string endpoint = service.Definition.Endpoints[index], error = null;
+                    for (int attempt = 0; attempt < 2 && !reached[index]; attempt++) // One lost request must not start a search.
                     {
-                        HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
-                        request.Timeout = 5000; request.ReadWriteTimeout = 5000; request.AllowAutoRedirect = false;
-                        request.UserAgent = "Connection-Hub/1.0"; request.KeepAlive = false;
-                        using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
-                        {
-                            int code = (int)response.StatusCode;
-                            success = code < 300 || (code < 400 && SameSiteRedirect(endpoint, response.Headers["Location"]));
-                        }
+                        if (closing || !service.Desired || generation != Thread.VolatileRead(ref service.ProbeGeneration)) return;
+                        reached[index] = Probe == null ? Reachable(endpoint, out error) : Probe(service, index);
                     }
-                    catch (WebException exception)
-                    {
-                        using (HttpWebResponse response = exception.Response as HttpWebResponse)
-                            success = response != null && (int)response.StatusCode >= 200 && (int)response.StatusCode < 500 && (int)response.StatusCode != 451;
-                    }
-                    catch (Exception exception) { service.Log("Probe error: " + exception.Message); }
-                    if (success) successes++;
-                    service.Log((success ? "HTTPS reachable: " : "HTTPS probe failed: ") + endpoint);
-                }
-                int passed = successes;
+                    service.Log(reached[index] ? "HTTPS reachable: " + endpoint : "HTTPS probe failed: " + endpoint + " (" + error + ")");
+                });
+                int passed = 0;
+                foreach (bool result in reached) if (result) passed++;
+                bool online = passed > 0 || Online();
                 lock (completions) completions.Enqueue(delegate
                 {
                     if (closing || !service.Desired || generation != service.ProbeGeneration) return;
-                    service.Log("HTTPS checks: " + passed + "/" + service.Definition.Endpoints.Length + ".");
+                    service.Passed = passed;
+                    service.Log("HTTPS checks: " + passed + "/" + reached.Length + ".");
+                    if (!online)
+                    {
+                        service.Log("No internet connection; the check repeats every 20 seconds.");
+                        service.State("Degraded", Texts.Get("NoInternet")); service.RetryAt = DateTime.UtcNow.AddSeconds(20); return;
+                    }
                     if (service == Roblox) service.Log("Web connectivity does not verify joining a game. UDP game transport must be tested in Roblox.");
-                    service.State(passed == service.Definition.Endpoints.Length && dnsPassed ? "Running" : "Degraded");
+                    service.State(passed == reached.Length && dnsPassed ? "Running" : "Degraded");
+                    if (service != GeneralWeb) EvaluateStrategy(); // Its sites say nothing about Discord or Roblox.
                 });
             });
+        }
+        private static bool Reachable(string endpoint, out string error)
+        {
+            error = null;
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(endpoint);
+                request.Timeout = 5000; request.ReadWriteTimeout = 5000; request.AllowAutoRedirect = false;
+                request.UserAgent = "Connection-Hub/1.0"; request.KeepAlive = false;
+                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                {
+                    int code = (int)response.StatusCode;
+                    if (code < 300 || (code < 400 && SameSiteRedirect(endpoint, response.Headers["Location"]))) return true;
+                    error = "HTTP " + code + " to another site"; return false;
+                }
+            }
+            catch (WebException exception)
+            {
+                error = exception.Status + ": " + exception.Message;
+                using (HttpWebResponse response = exception.Response as HttpWebResponse)
+                    return response != null && (int)response.StatusCode >= 200 && (int)response.StatusCode < 500 && (int)response.StatusCode != 451;
+            }
+            catch (Exception exception) { error = exception.Message; return false; }
         }
         internal static bool SameSiteRedirect(string endpoint, string location)
         {
@@ -391,7 +522,7 @@ namespace DiscordDpiApp
         public void Stop()
         {
             if (closing) { reopen = false; return; } // A final stop wins over a pending StopEngine.
-            closing = true;
+            closing = true; switching = false; searchStart = -1;
             foreach (ServiceSession service in Services)
             {
                 service.Desired = false; service.ProbeGeneration++; service.State("Stopping");

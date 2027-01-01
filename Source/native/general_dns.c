@@ -22,7 +22,12 @@ static unsigned int head, count;
 static CRITICAL_SECTION queue_lock;
 static HANDLE available, workers[DNS_WORKERS], packet_filter;
 // One shared session keeps TLS connections to the resolver alive between queries.
-static HINTERNET https_session, https_connection;
+static HINTERNET https_session;
+// IP endpoints avoid recursively resolving the DNS provider itself; the second one serves networks that block the first.
+#define DNS_RESOLVERS 2
+static const wchar_t *const resolvers[DNS_RESOLVERS] = { L"1.1.1.1", L"8.8.8.8" };
+static HINTERNET https_connections[DNS_RESOLVERS];
+static volatile LONG preferred_resolver;
 static volatile LONG last_failure_report;
 static volatile LONG stopping;
 
@@ -76,7 +81,7 @@ int general_dns_response(unsigned char *packet, UINT length, UINT capacity, cons
     return (int)total;
 }
 
-static int query_https(const unsigned char *query, UINT length, unsigned char *answer, DWORD capacity, DWORD *received) {
+static int query_resolver(HINTERNET https_connection, const unsigned char *query, UINT length, unsigned char *answer, DWORD capacity, DWORD *received) {
     DWORD started = GetTickCount();
     HINTERNET request = NULL;
     int success = 0;
@@ -86,7 +91,6 @@ static int query_https(const unsigned char *query, UINT length, unsigned char *a
     if (!request) goto cleanup;
     DWORD disable = WINHTTP_DISABLE_REDIRECTS;
     WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &disable, sizeof(disable));
-    // Use the IP endpoint to avoid recursively resolving the DNS provider itself.
     if (!WinHttpSendRequest(request, L"Content-Type: application/dns-message\r\nAccept: application/dns-message\r\n", (DWORD)-1L, (LPVOID)query, length, length, 0) ||
         !WinHttpReceiveResponse(request, NULL)) goto cleanup;
     DWORD status = 0, size = sizeof(status);
@@ -102,6 +106,19 @@ static int query_https(const unsigned char *query, UINT length, unsigned char *a
 cleanup:
     if (request) WinHttpCloseHandle(request);
     return success;
+}
+
+static int query_https(const unsigned char *query, UINT length, unsigned char *answer, DWORD capacity, DWORD *received) {
+    LONG first = InterlockedCompareExchange(&preferred_resolver, 0, 0);
+    for (int i = 0; i < DNS_RESOLVERS; i++) {
+        LONG index = (first + i) % DNS_RESOLVERS;
+        if (query_resolver(https_connections[index], query, length, answer, capacity, received)) {
+            if (i) InterlockedExchange(&preferred_resolver, index);
+            return 1;
+        }
+        if (InterlockedCompareExchange(&stopping, 0, 0)) return 0;
+    }
+    return 0;
 }
 
 static void answer_job(DnsJob *job) {
@@ -150,10 +167,9 @@ int general_dns_start(HANDLE filter) {
     https_session = WinHttpOpen(L"Connection-Hub/2.0", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
     if (https_session) {
         WinHttpSetTimeouts(https_session, 500, 1500, 1500, 2000);
-        // Use the IP endpoint to avoid recursively resolving the DNS provider itself.
-        https_connection = WinHttpConnect(https_session, L"1.1.1.1", INTERNET_DEFAULT_HTTPS_PORT, 0);
+        for (int i = 0; i < DNS_RESOLVERS; i++) https_connections[i] = WinHttpConnect(https_session, resolvers[i], INTERNET_DEFAULT_HTTPS_PORT, 0);
     }
-    if (!https_connection) { general_dns_stop(); return 0; }
+    if (!https_connections[0]) { general_dns_stop(); return 0; }
     for (int i = 0; i < DNS_WORKERS; i++) {
         workers[i] = CreateThread(NULL, 0, dns_worker, NULL, 0, NULL);
         if (!workers[i]) { general_dns_stop(); return 0; }
@@ -175,7 +191,7 @@ void general_dns_stop(void) {
     if (!available) return;
     ReleaseSemaphore(available, DNS_WORKERS, NULL);
     for (int i = 0; i < DNS_WORKERS; i++) if (workers[i]) { WaitForSingleObject(workers[i], INFINITE); CloseHandle(workers[i]); workers[i] = NULL; }
-    if (https_connection) { WinHttpCloseHandle(https_connection); https_connection = NULL; }
+    for (int i = 0; i < DNS_RESOLVERS; i++) if (https_connections[i]) { WinHttpCloseHandle(https_connections[i]); https_connections[i] = NULL; }
     if (https_session) { WinHttpCloseHandle(https_session); https_session = NULL; }
     CloseHandle(available); available = NULL; DeleteCriticalSection(&queue_lock);
 }

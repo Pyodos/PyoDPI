@@ -12,7 +12,13 @@ Local changes, November 2026:
 - General Web scope with preserved individual selections.
 - Bounded public UDP DNS-to-HTTPS bridge with standard TLS verification.
 - General-mode-only QUIC v1/v2 handshake suppression for TCP fallback.
-- Engine version suffix: -live2. Original upstream binaries are preserved separately.
+- Engine version suffix: -live3.
+
+Local changes, January 2027:
+- Driver errors are reported at once instead of after the upstream 20 second wait.
+- A requested shutdown is no longer printed as a receive error.
+- The DNS bridge falls back to a second resolver (8.8.8.8) when 1.1.1.1 is unreachable.
+- Version information identifies the executable.
 
 Local extension source is in Source/native. Reproducible build and patch logic
 is in Source/tools/build_shared_engine.py. The signed WinDivert drivers and DLL files

@@ -103,12 +103,16 @@ namespace DiscordDpiApp
             if (service.Definition.Id == "Discord") hosts.Add("gateway.discord.gg");
             else hosts.AddRange(new[] { "auth.roblox.com", "assetdelivery.roblox.com", "games.roblox.com" });
             List<string> entries = new List<string>();
-            foreach (string host in hosts)
+            // IP endpoints first: some networks answer the resolver's own name with a wrong address.
+            string[] resolvers = { "https://1.1.1.1/dns-query", "https://8.8.8.8/resolve", "https://cloudflare-dns.com/dns-query", "https://dns.google/resolve" };
+            int resolver = 0;
+            for (int index = 0; index < hosts.Count && resolver < resolvers.Length; )
             {
+                string host = hosts[index];
                 if (!stillActive()) return;
                 try
                 {
-                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create("https://cloudflare-dns.com/dns-query?name=" + Uri.EscapeDataString(host) + "&type=A");
+                    HttpWebRequest request = (HttpWebRequest)WebRequest.Create(resolvers[resolver] + "?name=" + Uri.EscapeDataString(host) + "&type=A");
                     request.Accept = "application/dns-json"; request.Timeout = 4000; request.ReadWriteTimeout = 4000;
                     using (WebResponse response = request.GetResponse())
                     using (StreamReader reader = new StreamReader(response.GetResponseStream()))
@@ -124,8 +128,9 @@ namespace DiscordDpiApp
                                 { entries.Add(Convert.ToString(data) + " " + host); break; }
                             }
                     }
+                    index++;
                 }
-                catch (Exception exception) { service.Log("DNS refresh skipped for " + host + ": " + exception.Message); }
+                catch (Exception exception) { service.Log("DNS resolver " + new Uri(resolvers[resolver]).Host + " failed: " + exception.Message); resolver++; } // Ask the next resolver for the same host.
             }
             lock (gate)
             {

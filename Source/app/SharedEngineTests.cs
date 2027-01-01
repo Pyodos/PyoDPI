@@ -11,6 +11,9 @@ namespace DiscordDpiApp
         public bool IsRunning { get; private set; }
         public int ProcessId { get { return IsRunning ? 4321 : 0; } }
         public long AcknowledgedRevision { get; private set; }
+        public int Strategy { get; set; }
+        public int Saves;
+        public void SaveStrategy() { Saves++; }
         public long LastRevision;
         public string[] LastDomains;
         public int Starts;
@@ -25,12 +28,51 @@ namespace DiscordDpiApp
     }
     internal static class SharedEngineTests
     {
+        private static void TestStrategySearch(Action<bool, string> check)
+        {
+            FakeRuntimeBackend runtime = new FakeRuntimeBackend();
+            int working = 3;
+            using (SharedEngineManager manager = new SharedEngineManager(runtime, true))
+            {
+                manager.Probe = delegate(ServiceSession service, int endpoint) { return runtime.Strategy == working || endpoint == 2; };
+                Func<Func<bool>, bool> run = delegate(Func<bool> done)
+                {
+                    for (Stopwatch time = Stopwatch.StartNew(); time.ElapsedMilliseconds < 5000; System.Threading.Thread.Sleep(2)) { manager.Poll(); runtime.Acknowledge(); if (done()) return true; }
+                    return false;
+                };
+                manager.Discord.Start(false);
+                check(run(delegate { return manager.Discord.StateKey == "Running"; }) && runtime.Strategy == 3 && runtime.Saves == 1 && runtime.Starts == 4, "A network where the default fails gets the first working setting, saved once");
+                working = -1; manager.Discord.Start(true);
+                check(run(delegate { return manager.Discord.StateKey == "Degraded" && runtime.Starts >= 12; }) && runtime.Strategy == 3, "When no setting works, the search ends on the best one instead of looping");
+                int starts = runtime.Starts; for (int index = 0; index < 50; index++) { manager.Poll(); System.Threading.Thread.Sleep(2); }
+                check(runtime.Starts == starts && runtime.Saves == 1 && manager.Discord.IsRunning, "A finished search stays finished until the user asks again");
+                manager.Online = delegate { return false; }; manager.Probe = delegate { return false; }; manager.Discord.Start(true);
+                check(run(delegate { return manager.Discord.StateKey == "Degraded" && manager.Discord.RetryAt != DateTime.MaxValue; }) && runtime.Starts == starts && manager.Discord.Detail == Texts.Get("NoInternet"), "Without internet the settings are kept and the check repeats later");
+                manager.Online = delegate { return true; }; manager.Discord.Start(true);
+                check(run(delegate { return runtime.Starts > starts; }), "A user check after an exhausted search looks again");
+                manager.Discord.Stop();
+                check(run(delegate { return manager.Discord.StateKey == "Stopped"; }), "Stopping during a search leaves the service stopped");
+            }
+            runtime = new FakeRuntimeBackend();
+            using (SharedEngineManager manager = new SharedEngineManager(runtime, false))
+            {
+                manager.Probe = delegate { return true; };
+                manager.Discord.Start(false); manager.GeneralWeb.Start(false); runtime.Acknowledge(); manager.Poll();
+                manager.GeneralWeb.Start(true);
+                for (Stopwatch time = Stopwatch.StartNew(); manager.GeneralWeb.StateKey != "Running" && time.ElapsedMilliseconds < 5000; System.Threading.Thread.Sleep(2)) manager.Poll();
+                check(manager.GeneralWeb.StateKey == "Running" && manager.Discord.StateKey == "Running" && runtime.Strategy == 0 && runtime.Starts == 1, "A General Web check never starts a search for services that were not checked");
+            }
+        }
         public static void Run(Action<bool, string> check, string report)
         {
             string saved = "{\"schema_version\":3,\"machine_binding\":\"test-machine\",\"best_strategy\":\"TTL5_Only\",\"best_args\":\"--set-ttl 5\"}";
-            check(NativeRuntimeBackend.ChooseArguments(saved, "test-machine") == "--set-ttl 5", "A valid existing domain-scoped calibration is preserved");
-            check(NativeRuntimeBackend.ChooseArguments(saved, "other-machine") == "-5 --set-ttl 5", "Calibration from another machine is rejected");
-            check(NativeRuntimeBackend.ChooseArguments(saved.Replace("--set-ttl 5", "--set-ttl 5 --block-quic"), "test-machine") == "-5 --set-ttl 5", "Modified or globally acting saved arguments are rejected");
+            check(Strategies.Names[Strategies.Parse(saved, "test-machine")] == "TTL5_Only", "A valid existing domain-scoped calibration is preserved");
+            check(Strategies.Parse(saved, "other-machine") == 0, "Calibration from another machine is rejected");
+            check(Strategies.Parse(saved.Replace("--set-ttl 5", "--set-ttl 5 --block-quic"), "test-machine") == 0 && Strategies.Parse("not json", "test-machine") == 0, "Modified or globally acting saved arguments are rejected");
+            check(Strategies.Names.Length == Strategies.Arguments.Length && Strategies.Parse(Strategies.Serialize(3, "test-machine"), "test-machine") == 3, "A saved setting is read back");
+            check(EngineMessages.IsBanner("Fake requests, TTL: fixed (fixed: 5, auto: 0-0-0, min distance: 0)") && !EngineMessages.IsBanner("Error opening filter: 5 Access is denied."), "Engine settings are not shown as if they were errors");
+            check(EngineMessages.FilterError("Error opening filter: 1275 This driver has been blocked") == Texts.Get("EngineError1275") && EngineMessages.FilterError("Error opening filter: 4242 x").Contains("4242") && EngineMessages.FilterError("Filter activated") == null, "Driver errors become a readable reason");
+            TestStrategySearch(check);
             string original = "# User entry\r\n127.0.0.1 local.example\r\n";
             string combined = ServiceDns.ReplaceBlock(ServiceDns.ReplaceBlock(original, "Discord", new[] { "1.1.1.1 discord.com" }), "Roblox", new[] { "2.2.2.2 roblox.com" });
             string removed = ServiceDns.ReplaceBlock(combined, "Discord", new string[0]);
@@ -203,6 +245,21 @@ namespace DiscordDpiApp
                 check(manager.Roblox.StateKey == "PolicyUnknown", "An acknowledgement timeout never falsely reports a completed stop");
                 runtime.Crash = true; manager.Poll();
                 check(manager.Discord.StateKey == "Failed" && manager.Roblox.StateKey == "Failed" && !manager.IsRunning, "Unexpected worker exit reaches both service views");
+                check(manager.Discord.Detail == "Test worker exited", "The reason of a failure is kept for the service card");
+                Texts.Language = "tr";
+                using (ServicesWindow window = new ServicesWindow(manager, new FakeStartup(), false, false, null))
+                {
+                    window.Show();
+                    manager.Discord.State("Failed", String.Format(Texts.Get("EngineFilesMissing"), "goodbyedpi-live.exe"));
+                    manager.Roblox.State("Degraded", Texts.Get("NoInternet"));
+                    manager.GeneralWeb.State("Starting", String.Format(Texts.Get("SearchingSetting"), 2, Strategies.Names.Length));
+                    window.Update(); Application.DoEvents();
+                    using (System.Drawing.Bitmap capture = new System.Drawing.Bitmap(window.Width, window.Height))
+                    using (System.Drawing.Graphics graphics = System.Drawing.Graphics.FromImage(capture))
+                    { graphics.CopyFromScreen(window.Location, System.Drawing.Point.Empty, window.Size); capture.Save(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report)), "board-errors-turkish.png")); }
+                    window.ExitApplication();
+                }
+                Texts.Language = "en";
             }
         }
     }
